@@ -73,16 +73,21 @@ Engineering modules depend only on `model`, `geometry` and `numpy`/`scipy`. They
 ## 5. Solver interfaces
 
 ```python
-class Solver(Protocol):           # every analysis engine
+class Solver(Protocol):  # every analysis engine
     tier: Literal["T0", "T1", "T2"]
-    def capabilities(self) -> set[str]: ...          # e.g. {"static", "large_deflection", "modal"}
+
+    def capabilities(self) -> set[str]: ...  # e.g. {"static", "large_deflection", "modal"}
     def solve(self, problem: Problem, progress: ProgressSink | None = None) -> Result: ...
 
-class BeamSolver(Solver):         # planar/spatial beam problems
-    def solve_beam(self, beam: BeamProblem) -> BeamResult: ...   # shape, end pose, end wrench, energy
 
-class ExternalAdapter(Solver):    # file-based: write deck → run → parse
-    def available(self) -> bool: ...                 # detects the executable/licence; never a hard dependency
+class BeamSolver(Solver):  # planar/spatial beam problems
+    def solve_beam(
+        self, beam: BeamProblem
+    ) -> BeamResult: ...  # shape, end pose, end wrench, energy
+
+
+class ExternalAdapter(Solver):  # file-based: write deck → run → parse
+    def available(self) -> bool: ...  # detects the executable/licence; never a hard dependency
 ```
 
 - **Model-fidelity panel.** Every `Result` carries `model_id`, `assumptions`, `validity` (ok / near / outside, with the reason) and, where it exists, the realized 6×6 output stiffness. That lets PRBM, BCM, beam FE, solid FE and measurements line up in one table.

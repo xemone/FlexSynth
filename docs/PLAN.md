@@ -1,6 +1,6 @@
 # FlexSynth plan
 
-**Status:** approved by the owner on 2026-12-10 (decisions in section 3).
+**Status:** approved by the owner on 2026-12-10 (decisions in section 3). **M0** built and tested locally; awaiting its first CI run (see docs/milestones/M0.md).
 
 ## 1. How the work is staged
 
