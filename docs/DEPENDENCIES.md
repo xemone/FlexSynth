@@ -77,13 +77,18 @@ The owner will check these before sharing FlexSynth; this list is **not legal ad
 
 Versions are read from the CI log, not assumed (owner's instruction 2026-12-10). The "Versions" step prints the Python build; the "Set up job" step names the commit (SHA) each action resolved to.
 
+All values below are from **CI run 48590488276** (commit cf02471, 2026-12-10), read from the job logs.
+
 | Item | Version | Read from |
 |---|---|---|
-| actions/checkout | v5 → SHA fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 | run 48588389938, windows job, "Set up job" |
-| actions/setup-python | v6 → SHA ece7cb06caefa5fff74198d8649806c4678c61a1 | same |
-| actions/setup-node | v5 | to be filled from the next run's frontend job |
-| Python on Windows | 3.13.17 (64-bit) | run 48588389938, windows job, pytest header |
-| Python on Linux, macOS; Node, npm | to be filled from the next run | |
+| actions/checkout | v5 → SHA fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 | every job, "Set up job" |
+| actions/setup-python | v6 → SHA ece7cb06caefa5fff74198d8649806c4678c61a1 | windows, linux, macos jobs, "Set up job" |
+| actions/setup-node | v5 → SHA a0853c24544627f65ddf259abe73b1d18a591444 | frontend job, "Set up job" |
+| Python, Windows | 3.13.17 (tags/v3.13.17:64e080d, Oct 21 2026) [MSC v.1944 64 bit (AMD64)] | windows job, "Versions" |
+| Python, Linux | 3.12.16 and 3.14.10 (GCC 15.2.0) | linux jobs, "Versions" |
+| Python, macOS | 3.13.17 (v3.13.17:64e080d3815, Oct 21 2026) [Clang 21.0.0] | macos job, "Versions" |
+| pip | 26.3 (all jobs) | "Versions" |
+| Node / npm | 22.23.5 / 10.9.9 | frontend job, "Versions" |
 
 ## System packages
 
