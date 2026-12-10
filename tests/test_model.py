@@ -38,7 +38,7 @@ def test_add_frames_and_find_them() -> None:
 
 def test_unknown_parent_is_rejected() -> None:
     p = Project.new()
-    with pytest.raises(ValidationError, match="unknown parent"):
+    with pytest.raises(ValueError, match="unknown parent"):
         p.add_frame("orphan", parent="nope")
     assert p.frames == []  # a failed change leaves the project untouched
 

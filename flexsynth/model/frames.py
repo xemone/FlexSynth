@@ -2,7 +2,7 @@
 
 Every frame stores its pose *relative to its parent frame*: a translation in metres and a
 rotation as a unit quaternion ``(w, x, y, z)``. Frames are right-handed and Z is up.
-Euler angles are only used for display (from M1 on), never for storage.
+Euler angles are only used for display and typing, never for storage.
 """
 
 from __future__ import annotations
@@ -80,9 +80,10 @@ def new_id() -> str:
 
 
 class Frame(BaseModel):
-    """A named coordinate frame in the scene graph."""
+    """A named coordinate frame in the scene graph. Change frames through ``Project`` methods
+    (``move``, ``reparent``, ``update_frame``) so the scene graph stays consistent."""
 
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", validate_assignment=True)
 
     id: Annotated[str, Field(min_length=1, max_length=64)] = Field(default_factory=new_id)
     name: Annotated[str, Field(min_length=1, max_length=200)]

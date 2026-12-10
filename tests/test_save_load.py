@@ -5,44 +5,10 @@ from pathlib import Path
 
 import pytest
 from hypothesis import given, settings
-from hypothesis import strategies as st
+from strategies import projects
 
-from flexsynth import Frame, Pose, Project, Role
+from flexsynth import Pose, Project
 from flexsynth.model import SCHEMA_VERSION, ProjectError
-
-finite = st.floats(min_value=-10.0, max_value=10.0, allow_nan=False, allow_infinity=False)
-unit_component = st.floats(min_value=-1.0, max_value=1.0, allow_nan=False)
-names = st.text(st.characters(codec="utf-8", exclude_categories=["Cs"]), min_size=1, max_size=30)
-
-
-@st.composite
-def poses(draw: st.DrawFn) -> Pose:
-    q = draw(st.tuples(unit_component, unit_component, unit_component, unit_component))
-    if sum(c * c for c in q) < 1e-6:
-        q = (1.0, 0.0, 0.0, 0.0)
-    return Pose(translation=draw(st.tuples(finite, finite, finite)), rotation=q)
-
-
-@st.composite
-def projects(draw: st.DrawFn) -> Project:
-    """Random valid projects: each frame's parent is an earlier frame or the world."""
-    frames: list[Frame] = []
-    for i in range(draw(st.integers(0, 12))):
-        parent = draw(st.sampled_from([None, *[f.id for f in frames]]))
-        frames.append(
-            Frame(
-                id=f"f{i}",
-                name=draw(names),
-                parent_id=parent,
-                role=draw(st.sampled_from(list(Role))),
-                pose=draw(poses()),
-            )
-        )
-    return Project(
-        name=draw(names),
-        display_length_unit=draw(st.sampled_from(["mm", "m", "um", "in"])),
-        frames=frames,
-    )
 
 
 @settings(max_examples=150, deadline=None)
@@ -93,3 +59,20 @@ def test_bad_files_give_clear_errors(text: str, message: str) -> None:
 def test_missing_file(tmp_path: Path) -> None:
     with pytest.raises(ProjectError, match="no such file"):
         Project.load(tmp_path / "nothing.flexsynth")
+
+
+def test_schema_1_files_still_open(tmp_path: Path) -> None:
+    """A file saved by M0 (schema 1, no specs) opens and is upgraded to the current schema."""
+    v1 = {
+        "format": "flexsynth",
+        "schema_version": 1,
+        "name": "old",
+        "display_length_unit": "mm",
+        "frames": [{"id": "g", "name": "ground", "parent_id": None, "role": "Ground"}],
+    }
+    path = tmp_path / "old.flexsynth"
+    path.write_text(json.dumps(v1), encoding="utf-8")
+    p = Project.load(path)
+    assert p.schema_version == SCHEMA_VERSION == 2
+    assert p.specs == [] and p.euler_convention == "XYZ" and p.display_angle_unit == "deg"
+    assert p.frame("ground").id == "g"

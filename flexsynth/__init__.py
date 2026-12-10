@@ -11,8 +11,9 @@ Quick start (Python)::
 Launch the app with ``python -m flexsynth`` (on Windows: ``py -m flexsynth``).
 """
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 
-from flexsynth.model import Frame, Pose, Project, Role
+from flexsynth import units
+from flexsynth.model import Frame, Pose, Project, Role, specs
 
-__all__ = ["Frame", "Pose", "Project", "Role", "__version__"]
+__all__ = ["Frame", "Pose", "Project", "Role", "__version__", "specs", "units"]

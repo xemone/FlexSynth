@@ -13,6 +13,7 @@ dynamic = ["version"]
 dependencies = [
     # Versions checked 2026-12-10; see docs/DEPENDENCIES.md before changing.
     "numpy>=2.5,<3",
+    "scipy>=1.18,<2",
     "pydantic>=2.14,<3",
     "fastapi>=0.166,<1",
     "uvicorn>=0.56,<1",
@@ -47,6 +48,7 @@ exclude = ["docs/references/*.pdf", "frontend/node_modules"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["tests"]
 addopts = "-ra"
 asyncio_default_fixture_loop_scope = "function"
 markers = [
