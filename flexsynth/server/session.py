@@ -17,7 +17,7 @@ from flexsynth.model import commands as C
 from flexsynth.model.specs import spec_type
 from flexsynth.server import protocol as P
 from flexsynth.server import view
-from flexsynth.units import Kind, parse, to_display
+from flexsynth.units import Kind, format_value, parse, to_display
 
 
 class Dialogs(Protocol):
@@ -164,6 +164,19 @@ class Session:
             case P.SpecEdit():
                 self.run(self._spec_edit(msg))
                 await self.broadcast_snapshot(msg.req)
+            case P.Measure():
+                proj = self.project
+                await send(
+                    P.Measurement(
+                        req=msg.req,
+                        a=msg.a,
+                        b=msg.b,
+                        distance=format_value(
+                            proj.distance(msg.a, msg.b), Kind.LENGTH, proj.units, 4
+                        ),
+                        angle=format_value(proj.angle(msg.a, msg.b), Kind.ANGLE, proj.units, 4),
+                    )
+                )
             case P.Undo():
                 if (p := self.stack.undo()) is not None:
                     self.project = p

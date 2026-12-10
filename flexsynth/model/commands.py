@@ -239,6 +239,8 @@ class CommandStack:
         except KeyError as e:  # unknown frame or spec id
             raise ValueError(str(e.args[0]) if e.args else "not found") from e
         work = Project.model_validate(work.model_dump())  # full re-check of the result
+        if work.model_dump() == project.model_dump():
+            return work  # nothing changed: no undo step
         label = cmd.label(project)
         top = self._undo[-1] if self._undo else None
         if group is not None and top is not None and top.group == group and not self._redo:

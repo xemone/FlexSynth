@@ -9,16 +9,33 @@
   <body>
     <header id="topbar">
       <span class="brand">FlexSynth</span>
-      <span id="project-name" title="Project name">…</span>
+      <nav id="modes" aria-label="Mode">
+        <button type="button" class="active" title="Specify: frames, behaviour specs">Specify</button>
+        <button type="button" disabled title="Synthesize: arrives with M2 (FACT) and M3 (PRBM)">Synthesize</button>
+        <button type="button" disabled title="Analyze: arrives with M3 and later">Analyze</button>
+        <button type="button" disabled title="Verify: arrives with M8">Verify</button>
+        <button type="button" disabled title="Fabricate: arrives with M8">Fabricate</button>
+      </nav>
+      <button id="btn-undo" type="button" class="icon" disabled title="Nothing to undo">↶</button>
+      <button id="btn-redo" type="button" class="icon" disabled title="Nothing to redo">↷</button>
+      <button id="project-name" type="button" class="linklike" title="Project name (click to rename)">…</button>
       <span id="dirty" title="Unsaved changes" hidden>●</span>
       <span class="spacer"></span>
+      <button id="btn-place" type="button" title="Place a frame by clicking on the grid (P)">+ Frame</button>
+      <button id="btn-palette" type="button" title="All commands (Ctrl+K)">Commands <kbd>Ctrl K</kbd></button>
       <button id="btn-new" type="button" title="New project">New</button>
       <button id="btn-open" type="button" title="Open a .flexsynth file">Open…</button>
       <button id="btn-save" type="button" title="Save (Ctrl+S)">Save</button>
-      <button id="btn-save-as" type="button" title="Save as a new file">Save as…</button>
+      <button id="btn-save-as" type="button" title="Save as a new file (Ctrl+Shift+S)">Save as…</button>
       <span id="status" class="status offline" title="Connection to the Python engine">offline</span>
     </header>
     <div id="viewport"></div>
+    <div id="hud">
+      <button type="button" data-hud="mode" title="Gizmo: move or turn (W / E)"></button>
+      <button type="button" data-hud="space" title="Which axes the gizmo uses: parent frame, the frame's own, or world (Q)"></button>
+      <button type="button" data-hud="snap" title="Snap to steps while dragging and placing (X)"></button>
+      <span data-hud="hint"></span>
+    </div>
     <div id="toasts" aria-live="polite"></div>
     <script type="module" src="./src/main.ts"></script>
   </body>

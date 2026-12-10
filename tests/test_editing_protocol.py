@@ -163,3 +163,16 @@ def test_saving_clears_the_unsaved_mark_and_open_resets_history(
     snap = _send(ws, {"type": "project.open", "path": target})
     assert snap["dirty"] is False and snap["history"]["can_undo"] is False
     assert snap["view"]["frames"]["s"]["fields"]["x"] == "5"
+
+
+def test_measure_between_two_frames(ws: Any) -> None:
+    ws.send_json({"type": "measure", "a": "g", "b": "s", "req": 3})
+    m = ws.receive_json()
+    assert m == {
+        "type": "measurement",
+        "req": 3,
+        "a": "g",
+        "b": "s",
+        "distance": "20 mm",
+        "angle": "0 deg",
+    }

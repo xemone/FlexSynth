@@ -112,3 +112,10 @@ def _commands(p: Project) -> st.SearchStrategy[dict]:
 def test_unknown_ids_give_a_value_error() -> None:
     with pytest.raises(ValueError, match="no frame called"):
         CommandStack().execute(Project.new(), {"kind": "remove_frame", "frame_id": "nope"})
+
+
+def test_a_command_that_changes_nothing_adds_no_undo_step() -> None:
+    stack = CommandStack()
+    p = stack.execute(Project.new(), {"kind": "set_settings", "name": "x"})
+    stack.execute(p, {"kind": "set_settings", "name": "x"})
+    assert stack.undo() is not None and stack.undo() is None

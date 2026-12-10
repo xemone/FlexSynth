@@ -1,8 +1,12 @@
-// Entry point of the FlexSynth viewport.
+// Entry point of the FlexSynth viewport: wires the 3D scene, the cards, the command palette
+// and the top bar to the Python engine. Every change is a request; Python answers with a
+// snapshot, and the screen shows that snapshot.
 
 import "./style.css";
-import { Connection, type ServerMessage, type ProjectDoc } from "./connection";
-import { Viewport, webgl2Available } from "./scene";
+import { FrameCard } from "./cards";
+import { Connection, type History, type Options, type ProjectDoc, type ServerMessage, type Vec3, type ViewDoc } from "./connection";
+import { Palette, type Action } from "./palette";
+import { Viewport, webgl2Available, type GizmoMode, type GizmoSpace } from "./scene";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -12,10 +16,18 @@ interface TestHook {
   welcomed: boolean;
   rttMs: number | null;
   project: ProjectDoc | null;
+  view: ViewDoc | null;
+  history: History | null;
   path: string | null;
+  selected: string | null;
+  secondary: string | null;
+  snapshots: number;
   messages: ServerMessage[];
   renderReport: Record<string, unknown> | null;
   send: (msg: Record<string, unknown>) => number;
+  select: (id: string | null) => void;
+  screenOf: (world: Vec3) => { x: number; y: number } | null;
+  gizmoHandle: (axis: string) => { x: number; y: number } | null;
 }
 declare global {
   interface Window { __flexsynth: TestHook }
@@ -28,6 +40,11 @@ function toast(text: string, kind: "info" | "error" = "info"): void {
   $("toasts").appendChild(el);
   setTimeout(() => el.remove(), kind === "error" ? 8000 : 3000);
 }
+
+const isTyping = () => {
+  const a = document.activeElement;
+  return !!a && (a.tagName === "INPUT" || a.tagName === "SELECT" || a.tagName === "TEXTAREA");
+};
 
 function main(): void {
   const webgl2 = webgl2Available();
@@ -44,6 +61,34 @@ function main(): void {
   const token = new URLSearchParams(location.search).get("token") ?? "";
   const wsUrl = `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws?token=${encodeURIComponent(token)}`;
   const conn = new Connection(wsUrl, webgl2);
+
+  // ---------------------------------------------------------------- state
+  let options: Options | null = null;
+  let project: ProjectDoc | null = null;
+  let view: ViewDoc | null = null;
+  let history: History | null = null;
+  let selected: string | null = null;
+  let secondary: string | null = null;
+  let placing = false;
+  let gizmoMode: GizmoMode = "translate";
+  let gizmoSpace: GizmoSpace = "parent";
+  let snapOn = true;
+  let snapMm = 1;
+  let nativeDialogs = false;
+  let firstView = true;
+
+  const command = (cmd: Record<string, unknown>, group?: string) =>
+    conn.send({ type: "command", command: cmd, ...(group ? { group } : {}) });
+
+  const hook: TestHook = {
+    connected: false, welcomed: false, rttMs: null, project: null, view: null, history: null, path: null,
+    selected: null, secondary: null, snapshots: 0, messages: [], renderReport: null,
+    send: (m) => conn.send(m),
+    select: (id) => select(id, false),
+    screenOf: (w) => viewport?.screenOf(w) ?? null,
+    gizmoHandle: (axis) => viewport?.gizmoHandle(axis) ?? null,
+  };
+  window.__flexsynth = hook;
 
   // Report what the viewport could draw; Python decides what it means (server/smoke.py).
   let renderReport: Record<string, unknown> | null = webgl2
@@ -62,31 +107,255 @@ function main(): void {
       if (hook.welcomed) sendStatus();
     };
   }
-  let nativeDialogs = false;
-  const pingSent = new Map<number, number>();
 
-  const hook: TestHook = {
-    connected: false, welcomed: false, rttMs: null, project: null, path: null, messages: [],
-    renderReport: null,
-    send: (m) => conn.send(m),
+  // ---------------------------------------------------------------- cards
+  const card = viewport
+    ? new FrameCard(viewport.cardAnchor.element, () => options, {
+        editFrame: (frame_id, field, text) => conn.send({ type: "frame.edit", frame_id, field, text }),
+        addSpec: (frame_id, kind) => conn.send({ type: "spec.add", frame_id, kind }),
+        editSpec: (spec_id, field, payload) => conn.send({ type: "spec.edit", spec_id, field, ...payload }),
+        removeSpec: (spec_id) => command({ kind: "remove_spec", spec_id }),
+      })
+    : null;
+
+  // ---------------------------------------------------------------- selection and display
+  const refresh = () => {
+    hook.selected = selected;
+    hook.secondary = secondary;
+    if (!project || !view) return;
+    viewport?.setScene(project.frames, view);
+    viewport?.setSelection(selected, secondary);
+    card?.update(selected, project, view);
+    if (selected && secondary) conn.send({ type: "measure", a: selected, b: secondary });
+    updateHud();
   };
-  window.__flexsynth = hook;
 
+  const select = (id: string | null, additive: boolean) => {
+    if (additive && selected && id && id !== selected) {
+      secondary = id;
+    } else {
+      selected = id;
+      secondary = null;
+    }
+    refresh();
+  };
+
+  const showSnapshot = (p: ProjectDoc, v: ViewDoc, h: History, path: string | null, dirty: boolean) => {
+    project = p;
+    view = v;
+    history = h;
+    hook.project = p;
+    hook.view = v;
+    hook.history = h;
+    hook.path = path;
+    hook.snapshots += 1;
+    const name = $("project-name");
+    name.textContent = p.name;
+    name.title = path ? `${p.name} — ${path} (click to rename)` : `${p.name} (not saved yet; click to rename)`;
+    $("dirty").hidden = !dirty;
+    document.title = `${dirty ? "● " : ""}FlexSynth — ${p.name}`;
+    const undoBtn = $<HTMLButtonElement>("btn-undo");
+    const redoBtn = $<HTMLButtonElement>("btn-redo");
+    undoBtn.disabled = !h.can_undo;
+    redoBtn.disabled = !h.can_redo;
+    undoBtn.title = h.undo_label ? `Undo ${h.undo_label} (Ctrl+Z)` : "Nothing to undo";
+    redoBtn.title = h.redo_label ? `Redo ${h.redo_label} (Ctrl+Shift+Z)` : "Nothing to redo";
+    if (selected && !p.frames.some((f) => f.id === selected)) selected = null;
+    if (secondary && !p.frames.some((f) => f.id === secondary)) secondary = null;
+    refresh();
+    if (firstView && p.frames.length > 0) { viewport?.frameAll(); firstView = false; }
+  };
+
+  // ---------------------------------------------------------------- scene events
+  let nextFrameNo = 1;
+  const newFrameName = () => {
+    const names = new Set(project?.frames.map((f) => f.name));
+    while (names.has(`frame ${nextFrameNo}`)) nextFrameNo += 1;
+    return `frame ${nextFrameNo}`;
+  };
+  let pendingSelectName: string | null = null;
+
+  const setPlacing = (on: boolean) => {
+    placing = on;
+    viewport?.setPlacing(on);
+    updateHud();
+  };
+
+  if (viewport) {
+    viewport.events = {
+      select: (id, additive) => select(id, additive),
+      place: (world) => {
+        const name = newFrameName();
+        pendingSelectName = name;
+        command({ kind: "add_frame", name, parent_id: selected, pose: { translation: world }, world: true });
+        setPlacing(false);
+      },
+      drag: (frame_id, pose, group) => command({ kind: "set_pose", frame_id, pose, world: true }, group),
+      dragEnd: () => {},
+      editDimension: (a, b, kind, text) => conn.send({ type: "dimension.edit", a, b, kind, text }),
+    };
+  }
+
+  const addAtOffset = () => {
+    if (!selected) { toast("Select a frame first: the new frame is placed relative to it.", "error"); return; }
+    const name = newFrameName();
+    pendingSelectName = name;
+    command({ kind: "add_frame", name, parent_id: selected });
+    toast(`Added "${name}" at the selected frame. Type its offset in the card.`);
+  };
+
+  const deleteSelected = () => {
+    if (selected) command({ kind: "remove_frame", frame_id: selected });
+  };
+  const undo = () => conn.send({ type: "undo" });
+  const redo = () => conn.send({ type: "redo" });
+
+  // ---------------------------------------------------------------- HUD (gizmo settings)
+  const hudButton = (name: string) => $("hud").querySelector<HTMLButtonElement>(`[data-hud=${name}]`)!;
+  const updateHud = () => {
+    hudButton("mode").textContent = gizmoMode === "translate" ? "Move (W)" : "Turn (E)";
+    hudButton("space").textContent = `${gizmoSpace} axes (Q)`;
+    hudButton("snap").textContent = snapOn ? `snap ${snapMm} mm / 15° (X)` : "snap off (X)";
+    $("hud").querySelector<HTMLElement>("[data-hud=hint]")!.textContent = placing
+      ? "Click on the grid to place a frame (Esc to cancel)"
+      : selected
+        ? secondary
+          ? "Second frame picked: type its distance or angle on the yellow label"
+          : "Drag the gizmo or type values in the card · Shift+click another frame to measure · Del deletes"
+        : "P: place a frame · click a frame to select it · Ctrl+K: all commands";
+  };
+  const applyGizmo = () => {
+    viewport?.setGizmo(gizmoMode, gizmoSpace);
+    viewport?.setSnap(snapOn, snapMm / 1000);
+    updateHud();
+  };
+  const cycleSpace = () => {
+    const order: GizmoSpace[] = ["parent", "local", "world"];
+    gizmoSpace = order[(order.indexOf(gizmoSpace) + 1) % order.length];
+    applyGizmo();
+  };
+  hudButton("mode").onclick = () => { gizmoMode = gizmoMode === "translate" ? "rotate" : "translate"; applyGizmo(); };
+  hudButton("space").onclick = cycleSpace;
+  hudButton("snap").onclick = () => { snapOn = !snapOn; applyGizmo(); };
+  applyGizmo();
+
+  // ---------------------------------------------------------------- files
+  const askPath = (question: string): string | null | undefined =>
+    nativeDialogs ? undefined : window.prompt(question) || null;
+  const newProject = () => {
+    const name = window.prompt("Name of the new project:", "untitled");
+    if (name) conn.send({ type: "project.new", name });
+  };
+  const openProject = () => {
+    const path = askPath("Path of the .flexsynth file to open:");
+    if (path !== null) conn.send({ type: "project.open", ...(path ? { path } : {}) });
+  };
+  const save = (saveAs: boolean) => {
+    const path = saveAs || !hook.path ? askPath("Save to path:") : undefined;
+    if (path !== null) conn.send({ type: "project.save", save_as: saveAs, ...(path ? { path } : {}) });
+  };
+  const renameProject = () => {
+    const name = window.prompt("Project name:", project?.name ?? "");
+    if (name && name !== project?.name) command({ kind: "set_settings", name });
+  };
+
+  // ---------------------------------------------------------------- command palette
+  const settings = (s: Record<string, unknown>) => command({ kind: "set_settings", ...s });
+  const actions = (): Action[] => {
+    const list: Action[] = [
+      { id: "place", title: "Place a frame by clicking", keys: "P", run: () => setPlacing(true) },
+      { id: "add-offset", title: "Add a frame at an offset from the selected frame", enabled: () => !!selected, run: addAtOffset },
+      { id: "delete", title: "Delete the selected frame", keys: "Del", enabled: () => !!selected, run: deleteSelected },
+      { id: "undo", title: history?.undo_label ? `Undo: ${history.undo_label}` : "Undo", keys: "Ctrl+Z", enabled: () => !!history?.can_undo, run: undo },
+      { id: "redo", title: history?.redo_label ? `Redo: ${history.redo_label}` : "Redo", keys: "Ctrl+Shift+Z", enabled: () => !!history?.can_redo, run: redo },
+      { id: "move", title: "Gizmo: move", keys: "W", run: () => { gizmoMode = "translate"; applyGizmo(); } },
+      { id: "turn", title: "Gizmo: turn", keys: "E", run: () => { gizmoMode = "rotate"; applyGizmo(); } },
+      { id: "space-parent", title: "Gizmo axes: parent frame", run: () => { gizmoSpace = "parent"; applyGizmo(); } },
+      { id: "space-local", title: "Gizmo axes: the frame's own (local)", run: () => { gizmoSpace = "local"; applyGizmo(); } },
+      { id: "space-world", title: "Gizmo axes: world", run: () => { gizmoSpace = "world"; applyGizmo(); } },
+      { id: "snap", title: snapOn ? "Snapping off" : "Snapping on", keys: "X", run: () => { snapOn = !snapOn; applyGizmo(); } },
+      ...[0.1, 0.5, 1, 5, 10].map((mm): Action => ({
+        id: `snap-${mm}`, title: `Snap step ${mm} mm`, run: () => { snapOn = true; snapMm = mm; applyGizmo(); },
+      })),
+      { id: "frame-all", title: "Zoom to show all frames", keys: "F", run: () => viewport?.frameAll() },
+      { id: "rename", title: "Rename the project", run: renameProject },
+      { id: "new", title: "New project", run: newProject },
+      { id: "open", title: "Open a project…", run: openProject },
+      { id: "save", title: "Save", keys: "Ctrl+S", run: () => save(false) },
+      { id: "save-as", title: "Save as…", keys: "Ctrl+Shift+S", run: () => save(true) },
+      ...(options?.length_units ?? []).map((u): Action => ({
+        id: `len-${u}`, title: `Show lengths in ${u}`, run: () => settings({ display_length_unit: u }),
+      })),
+      ...(options?.angle_units ?? []).map((u): Action => ({
+        id: `ang-${u}`, title: `Show angles in ${u === "deg" ? "degrees" : "radians"}`, run: () => settings({ display_angle_unit: u }),
+      })),
+      ...Object.entries(options?.euler_conventions ?? {}).map(([c, d]): Action => ({
+        id: `euler-${c}`, title: `Euler angles: ${c} — ${d}`, run: () => settings({ euler_convention: c }),
+      })),
+    ];
+    for (const r of options?.roles ?? []) {
+      list.push({
+        id: `role-${r}`, title: `Set role of the selected frame: ${r}`, enabled: () => !!selected,
+        run: () => conn.send({ type: "frame.edit", frame_id: selected, field: "role", text: r }),
+      });
+    }
+    for (const c of options?.spec_catalog ?? []) {
+      list.push({
+        id: `spec-${c.kind}`, title: `Add spec to the selected frame: ${c.title}`, enabled: () => !!selected,
+        run: () => conn.send({ type: "spec.add", frame_id: selected, kind: c.kind }),
+      });
+    }
+    return list;
+  };
+  const palette = new Palette(actions);
+
+  // ---------------------------------------------------------------- top bar
+  $("btn-new").onclick = newProject;
+  $("btn-open").onclick = openProject;
+  $("btn-save").onclick = () => save(false);
+  $("btn-save-as").onclick = () => save(true);
+  $("btn-undo").onclick = undo;
+  $("btn-redo").onclick = redo;
+  $("btn-palette").onclick = () => palette.open();
+  $("btn-place").onclick = () => setPlacing(!placing);
+  $("project-name").onclick = renameProject;
+
+  // ---------------------------------------------------------------- keyboard
+  window.addEventListener("keydown", (e) => {
+    const mod = e.ctrlKey || e.metaKey;
+    const key = e.key.toLowerCase();
+    if (mod && key === "k") {
+      e.preventDefault();
+      if (palette.isOpen) palette.close(); else palette.open();
+      return;
+    }
+    if (mod && key === "s") { e.preventDefault(); save(e.shiftKey); return; }
+    if (palette.isOpen || isTyping()) return;
+    if (mod && key === "z") { e.preventDefault(); if (e.shiftKey) redo(); else undo(); return; }
+    if (mod && key === "y") { e.preventDefault(); redo(); return; }
+    if (mod) return;
+    switch (key) {
+      case "p": setPlacing(!placing); break;
+      case "escape": if (placing) setPlacing(false); else select(null, false); break;
+      case "delete": case "backspace": deleteSelected(); break;
+      case "w": gizmoMode = "translate"; applyGizmo(); break;
+      case "e": gizmoMode = "rotate"; applyGizmo(); break;
+      case "q": cycleSpace(); break;
+      case "x": snapOn = !snapOn; applyGizmo(); break;
+      case "f": viewport?.frameAll(); break;
+      default: return;
+    }
+    e.preventDefault();
+  });
+
+  // ---------------------------------------------------------------- connection
   const status = $("status");
   conn.onStatus = (ok) => {
     hook.connected = ok;
     status.className = `status ${ok ? "online" : "offline"}`;
     status.textContent = ok ? "connected" : "offline";
   };
-
-  const showProject = (project: ProjectDoc, path: string | null, dirty: boolean) => {
-    hook.project = project;
-    hook.path = path;
-    $("project-name").textContent = path ? `${project.name} — ${path}` : `${project.name} (not saved yet)`;
-    $("dirty").hidden = !dirty;
-    document.title = `FlexSynth — ${project.name}`;
-    viewport?.setFrames(project.frames);
-  };
+  const pingSent = new Map<number, number>();
 
   conn.on((msg) => {
     hook.messages.push(msg);
@@ -96,10 +365,18 @@ function main(): void {
         hook.welcomed = true;
         sendStatus(); // if the first frames were drawn before the link was up
         nativeDialogs = msg.native_dialogs;
-        showProject(msg.project, msg.path, false);
+        options = msg.options;
+        showSnapshot(msg.project, msg.view, msg.history, msg.path, msg.dirty);
         break;
       case "project.snapshot":
-        showProject(msg.project, msg.path, msg.dirty);
+        if (pendingSelectName) {
+          const added = msg.project.frames.find((f) => f.name === pendingSelectName);
+          if (added) { selected = added.id; secondary = null; pendingSelectName = null; }
+        }
+        showSnapshot(msg.project, msg.view, msg.history, msg.path, msg.dirty);
+        break;
+      case "measurement":
+        if (msg.a === selected && msg.b === secondary) viewport?.setMeasurement(msg);
         break;
       case "pong": {
         const t0 = pingSent.get(msg.id);
@@ -114,33 +391,9 @@ function main(): void {
         if (msg.message !== "Cancelled") toast(msg.message);
         break;
       case "error":
+        pendingSelectName = null;
         toast(msg.message, "error");
         break;
-    }
-  });
-
-  // In browser mode there is no native file dialog, so ask for a path instead.
-  const askPath = (question: string): string | null | undefined =>
-    nativeDialogs ? undefined : window.prompt(question) || null;
-
-  $("btn-new").onclick = () => {
-    const name = window.prompt("Name of the new project:", "untitled");
-    if (name) conn.send({ type: "project.new", name });
-  };
-  $("btn-open").onclick = () => {
-    const path = askPath("Path of the .flexsynth file to open:");
-    if (path !== null) conn.send({ type: "project.open", ...(path ? { path } : {}) });
-  };
-  const save = (saveAs: boolean) => {
-    const path = saveAs || !hook.path ? askPath("Save to path:") : undefined;
-    if (path !== null) conn.send({ type: "project.save", save_as: saveAs, ...(path ? { path } : {}) });
-  };
-  $("btn-save").onclick = () => save(false);
-  $("btn-save-as").onclick = () => save(true);
-  window.addEventListener("keydown", (e) => {
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
-      e.preventDefault();
-      save(e.shiftKey);
     }
   });
 

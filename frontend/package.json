@@ -1,7 +1,7 @@
 {
   "name": "flexsynth-viewport",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "FlexSynth 3D viewport (thin client). Built into ../flexsynth/web/dist.",
   "type": "module",
   "scripts": {

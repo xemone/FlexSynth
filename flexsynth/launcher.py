@@ -27,6 +27,8 @@ from flexsynth.server.smoke import SmokeResult, classify
 
 #: Extra time after the smoke-test limit before a frozen window is declared a failure.
 SMOKE_BACKSTOP_SECONDS = 30.0
+#: After the smoke result is printed, the longest the window and server may take to close.
+SMOKE_CLOSE_SECONDS = 15.0
 
 Mode = Literal["window", "browser", "headless"]
 
@@ -159,6 +161,8 @@ def _run_window(session: Session, running: RunningServer, smoke_test_seconds: fl
         # report a real failure instead of hanging the test until CI kills it.
         if not reported.is_set():
             emit(SmokeResult("FAILED", "the window toolkit stopped responding"))
+        sys.stdout.flush()
+        sys.stderr.flush()
         os._exit(outcome["code"])
 
     reported = threading.Event()
@@ -171,6 +175,11 @@ def _run_window(session: Session, running: RunningServer, smoke_test_seconds: fl
             session.viewport_status_ready.wait(max(0.0, deadline - time.monotonic()))
         emit(classify(connected, session.viewport_status))
         reported.set()
+        # The result is final now. If closing the window or the server then hangs (seen
+        # occasionally with Qt under a virtual display), exit anyway with that result.
+        closing = threading.Timer(SMOKE_CLOSE_SECONDS, backstop)
+        closing.daemon = True
+        closing.start()
         window.destroy()  # type: ignore[union-attr]
 
     try:

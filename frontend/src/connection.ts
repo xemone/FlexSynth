@@ -1,16 +1,47 @@
 // WebSocket link to the Python engine. The viewport only sends requests and renders the answers;
 // Python owns the project (see docs/ARCHITECTURE.md §1).
 
+export interface History { can_undo: boolean; can_redo: boolean; undo_label: string | null; redo_label: string | null }
+
 export type ServerMessage =
-  | { type: "welcome"; req?: number | null; app_version: string; schema_version: number; native_dialogs: boolean; project: ProjectDoc; path: string | null }
+  | { type: "welcome"; req?: number | null; app_version: string; schema_version: number; native_dialogs: boolean;
+      project: ProjectDoc; path: string | null; view: ViewDoc; options: Options; history: History; dirty: boolean }
   | { type: "pong"; req?: number | null; id: number }
-  | { type: "project.snapshot"; req?: number | null; project: ProjectDoc; path: string | null; dirty: boolean }
+  | { type: "project.snapshot"; req?: number | null; project: ProjectDoc; path: string | null; dirty: boolean;
+      view: ViewDoc; history: History }
+  | { type: "measurement"; req?: number | null; a: string; b: string; distance: string; angle: string }
   | { type: "notice"; req?: number | null; message: string }
   | { type: "error"; req?: number | null; message: string };
 
-export interface PoseDoc { translation: [number, number, number]; rotation: [number, number, number, number] }
+export type Vec3 = [number, number, number];
+export type Quat = [number, number, number, number]; // (w, x, y, z)
+export interface PoseDoc { translation: Vec3; rotation: Quat }
 export interface FrameDoc { id: string; name: string; parent_id: string | null; role: string; pose: PoseDoc }
-export interface ProjectDoc { name: string; schema_version: number; display_length_unit: string; frames: FrameDoc[] }
+export interface SpecDoc { id: string; kind: string; frame_id: string; [field: string]: unknown }
+export interface ProjectDoc {
+  name: string; schema_version: number; display_length_unit: string; display_angle_unit: string;
+  euler_convention: string; frames: FrameDoc[]; specs: SpecDoc[];
+}
+
+/** Computed in Python: world poses and every number already in display units. */
+export interface FrameView {
+  id: string;
+  world: PoseDoc;
+  fields: Record<"x" | "y" | "z" | "a" | "b" | "c", string>;
+  to_parent?: { distance: string; angle: string };
+}
+export interface SpecView {
+  id: string; frame_id: string; kind: string; title: string; summary: string;
+  status: "unevaluated" | "met" | "near" | "violated";
+  fields: Record<string, unknown>; units: Record<string, string>;
+}
+export interface ViewDoc { units: { length: string; angle: string }; frames: Record<string, FrameView>; specs: SpecView[] }
+export interface SpecFieldInfo { name: string; label: string; kind: string }
+export interface SpecTypeInfo { kind: string; title: string; description: string; fields: SpecFieldInfo[] }
+export interface Options {
+  roles: string[]; euler_conventions: Record<string, string>; length_units: string[]; angle_units: string[];
+  spec_catalog: SpecTypeInfo[];
+}
 
 type Listener = (msg: ServerMessage) => void;
 
@@ -34,7 +65,7 @@ export class Connection {
       this.connected = true;
       this.retryMs = 250;
       this.onStatus(true);
-      this.send({ type: "hello", client: "viewport", client_version: "0.1.0", webgl2: this.webgl2 });
+      this.send({ type: "hello", client: "viewport", client_version: "0.2.0", webgl2: this.webgl2 });
     };
     ws.onmessage = (ev) => {
       const msg = JSON.parse(String(ev.data)) as ServerMessage;

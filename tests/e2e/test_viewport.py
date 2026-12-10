@@ -4,58 +4,25 @@ Run with ``pytest tests/e2e`` after ``pip install -e ".[e2e]"`` and ``playwright
 Set ``FLEXSYNTH_CHROMIUM`` to use an already-installed Chromium instead.
 """
 
-import os
-from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
 import pytest
 
 from flexsynth import Project
-from flexsynth.launcher import RunningServer, start_server
+from flexsynth.launcher import RunningServer
 from flexsynth.server.session import Session
 from flexsynth.server.smoke import classify
 
-sync_api = pytest.importorskip("playwright.sync_api")
 pytestmark = pytest.mark.e2e
 
 
-@pytest.fixture(scope="module")
-def browser() -> Iterator[Any]:
-    with sync_api.sync_playwright() as pw:
-        exe = os.environ.get("FLEXSYNTH_CHROMIUM") or None
-        b = pw.chromium.launch(executable_path=exe)
-        yield b
-        b.close()
-
-
-@pytest.fixture
-def server() -> Iterator[tuple[RunningServer, Session]]:
-    project = Project.new("e2e")
-    project.add_frame("ground", role="Ground")
-    session = Session(project)
-    running = start_server(session)
-    yield running, session
-    running.stop()
-
-
-def _open(browser: Any, url: str, errors: list[str]) -> Any:
-    page = browser.new_page(viewport={"width": 1280, "height": 760})
-    page.on("pageerror", lambda e: errors.append(str(e)))
-    page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
-    page.goto(url)
-    page.wait_for_function(
-        "() => window.__flexsynth && window.__flexsynth.welcomed", timeout=20_000
-    )
-    return page
-
-
 def test_viewport_connects_and_shows_project(
-    browser: Any, server: tuple[RunningServer, Session], tmp_path: Path
+    open_page: Any, server: tuple[RunningServer, Session], tmp_path: Path
 ) -> None:
     running, session = server
     errors: list[str] = []
-    page = _open(browser, running.url, errors)
+    page = open_page(running.url, errors)
 
     assert page.locator("#status").inner_text() == "connected"
     assert "e2e" in page.locator("#project-name").inner_text()
@@ -94,13 +61,13 @@ def test_wrong_token_shows_offline(browser: Any, server: tuple[RunningServer, Se
 
 
 def test_no_webgl2_is_classified_as_fallback(
-    browser: Any, server: tuple[RunningServer, Session]
+    open_page: Any, server: tuple[RunningServer, Session]
 ) -> None:
     """Simulates a machine without 3D graphics: connects, shows the message, is NOT a pass."""
     running, session = server
     errors: list[str] = []
     sep = "&" if "?" in running.url else "?"
-    page = _open(browser, running.url + sep + "force_no_webgl=1", errors)
+    page = open_page(running.url + sep + "force_no_webgl=1", errors)
     assert "WebGL2" in page.locator("body").inner_text()
     assert session.viewport_status_ready.wait(10)
     result = classify(True, session.viewport_status)

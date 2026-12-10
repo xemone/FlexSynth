@@ -119,6 +119,14 @@ class SpecEdit(_Msg):
     value: Any = None
 
 
+class Measure(_Msg):
+    """Ask for the distance and angle between two frames (answered with ``Measurement``)."""
+
+    type: Literal["measure"]
+    a: str
+    b: str
+
+
 class Undo(_Msg):
     type: Literal["undo"]
 
@@ -140,6 +148,7 @@ ClientMessage = Annotated[
     | DimensionEdit
     | SpecAdd
     | SpecEdit
+    | Measure
     | Undo
     | Redo,
     Field(discriminator="type"),
@@ -182,6 +191,14 @@ class Snapshot(_Msg):
     dirty: bool
     view: dict[str, Any] = Field(default_factory=dict)
     history: History = Field(default_factory=History)
+
+
+class Measurement(_Msg):
+    type: Literal["measurement"] = "measurement"
+    a: str
+    b: str
+    distance: str  # formatted in display units
+    angle: str
 
 
 class Notice(_Msg):
