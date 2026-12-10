@@ -22,6 +22,18 @@ FlexSynth is a desktop app for designing, analysing and exporting compliant mech
 - If it can't be verified from `docs/references/` or a primary publication, mark it `# UNVERIFIED` in code **and** add it to `docs/UNVERIFIED.md`. Never invent coefficients.
 - `docs/references/INDEX.md` lists what each source provides and the known errata (e.g. Wu Table 4.x Case 4 loads; Yılmaz "2.655" is 2.65).
 
+## Sources behind a paywall (standing rule from the owner)
+
+- **Skip any reference that is behind a paywall.** Don't look for unofficial copies, mirrors or shadow libraries, and don't ask the owner to find one.
+- Material the publisher offers free (an official sample chapter, open access, an author's institutional repository) is fine.
+- When a source is skipped, add it to `docs/UNVERIFIED.md`: what is missing, and **which features and tests depend on it**. Then carry on: build the feature from first principles where possible, mark the affected values `# UNVERIFIED`, and keep any benchmark that needs the source skipped (with the reason) rather than deleted.
+- Test reference values must come from closed-form results derived in the test itself, or from a source in `docs/references/`, never from an unchecked or paywalled handbook.
+
+## Assumptions awaiting the owner's review
+
+- Rules that Claude inferred (not stated by a source) live in `docs/assumptions/`, each file marked **ASSUMPTION – NOT REVIEWED** until the owner approves it.
+- No test may depend on an unreviewed assumption. Such tests are written but marked `pytest.mark.skip(reason="awaiting owner review of docs/assumptions/...")`.
+
 ## Commands
 
 - Install for development: `pip install -e ".[dev]"`
@@ -30,6 +42,11 @@ FlexSynth is a desktop app for designing, analysing and exporting compliant mech
 - Lint and types: `ruff check . && ruff format --check . && mypy flexsynth`
 - Front end (developers only): `make frontend` builds `frontend/` into `flexsynth/web/dist/`
 - GUI tests: `pytest tests/e2e` (Playwright, Chromium)
+
+## Platforms
+
+- **The owner uses Windows.** The native window (pywebview, which uses Microsoft Edge WebView2 there) must be tested on Windows first; CI runs the window smoke test on `windows-latest`. Linux and macOS are also supported.
+- Give the owner commands that work in Windows PowerShell (e.g. `py -m flexsynth`, `.venv\Scripts\activate`).
 
 ## Working rules
 

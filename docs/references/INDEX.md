@@ -56,7 +56,7 @@ What FlexSynth takes from each source, and where the full text differs from what
 | 4 | −1000 | −1000 | −60 | 0.1556 | −0.1114 | −1.1092 |
 
 **⚠️ Corrections to the brief and to the thesis:**
-1. **No natural frequencies or vibration modes anywhere in the thesis.** The only "mode shapes" are buckling modes (§4.4.1.2). The brief's "BBCM modal estimate vs. SD-FEM mode tables" benchmark has no source. See PLAN.md, open question Q3.
+1. **No natural frequencies or vibration modes anywhere in the thesis.** The only "mode shapes" are buckling modes (§4.4.1.2). The brief's "BBCM modal estimate vs. SD-FEM mode tables" benchmark has no source. **Decision (Q3):** replaced by closed-form Euler–Bernoulli frequency tests (cantilever, simply supported, fixed–fixed), derived in the test.
 2. The solver comparison (Tables 4.6–4.16, Figs. 4.13–4.23) uses the **straight beam** above. The cubic and Archimedean-spiral beams (Figs. 4.1–4.2) are examples of the conversion to body frame. The sine-shaped beam (Fig. 4.24) is the §4.7 comprehensive case. All three are still worth testing, but under their own sections.
 3. Thesis typos: the §4.5 text gives Case 4 as Fx = −1000, **Fy = +1000**, Mo = −60, but Tables 4.6–4.16 use Fy = −1000. An independent solve (scipy `solve_bvp`, 2026-12-10) reproduces the tables only with **Fy = −1000**. The tables also print FEM y(L) for Case 3 as −0.8817; it should be **−0.08817**.
 4. Table 4.15 (TSM/PA) is in nondimensional loads (f_x, f_y, m_o), not newtons.
@@ -80,11 +80,11 @@ What FlexSynth takes from each source, and where the full text differs from what
 | §4.3.2–§4.3.5 | Complex-number dimensional synthesis (three-position function generation), motion analysis, bistability analysis, spring constants |
 | Ch. 5 | Compliant gripper case study (FEA comparison, prototype) |
 
-**⚠️ Note:** Fig. 4-5 is drawn by hand. Getting exactly 29 from code needs rules the thesis doesn't state, such as how mirror images and equivalent clamp placements are treated. We'll write those rules down explicitly (PLAN.md Q6).
+**⚠️ Note:** Fig. 4-5 is drawn by hand. Getting exactly 29 from code needs rules the thesis doesn't state. Those extra rules are Claude's assumptions, kept separately in `docs/assumptions/type-synthesis-29.md` and **not used by any test until the owner approves them** (decision Q6).
 
 ## R3: Howell (2001), Ch. 1 ⛔
 
-Not available. The brief uses it only for definitions, the classification (fully/partially compliant; link and segment types) and the advantages/challenges list. **Stopgap:** Yılmaz §2.1.1–§2.1.2 summarizes the same classification and the advantages and disadvantages, so we cite Yılmaz until R3 arrives. No numeric constants depend on R3.
+Not available yet. The publisher offers it free, so it isn't covered by the paywall rule; the owner will try to download it. Until then everything that depends on it is UNVERIFIED (U13). The brief uses it only for definitions, the classification (fully/partially compliant; link and segment types) and the advantages/challenges list. **Stopgap:** Yılmaz §2.1.1–§2.1.2 summarizes the same classification and the advantages and disadvantages, so we cite Yılmaz until R3 arrives. No numeric constants depend on R3.
 
 ## R4: De Matias-Aguilar et al. (2026), *Designs* 10(4):70, doi:10.3390/designs10040070
 
@@ -98,7 +98,7 @@ Received 9 Apr 2026, published 6 Jul 2026. Bibliometric review of 10,425 Scopus 
 
 ## R5: Abedi et al. (2023) ⛔
 
-Not available. Everything the brief attributes to it is **UNVERIFIED**: the S-shaped hinge, bridge-lever amplifier ratios (~4.5/5.5 MCM, ~4.4/5.3 FEA), "MCM reads less stiff than FEA", Monte-Carlo search, wire-EDM rules, Al 7075-T6 σ_y ≈ 503 MPa, DIC and the ~5 % frequency gap. MCM itself is standard (series and parallel compliance via adjoints) and needs no R5. Only the benchmark and the bias claim do.
+**Skipped: paywalled** (owner decision, 2026-12-10; standing rule in CLAUDE.md). Everything the brief attributes to it is **UNVERIFIED**, and the S-hinge stage benchmark stays skipped (UNVERIFIED.md, "Missing or skipped sources"): the S-shaped hinge, bridge-lever amplifier ratios (~4.5/5.5 MCM, ~4.4/5.3 FEA), "MCM reads less stiff than FEA", Monte-Carlo search, wire-EDM rules, Al 7075-T6 σ_y ≈ 503 MPa, DIC and the ~5 % frequency gap. MCM itself is standard (series and parallel compliance via adjoints) and needs no R5. Only the benchmark and the bias claim do.
 
 ## R6: Acer & Şabanoviç, "Micro Position Control of a 3-RRR Compliant Mechanism"
 
@@ -113,7 +113,7 @@ Not available. Everything the brief attributes to it is **UNVERIFIED**: the S-sh
 
 - Bistable hybrid soft actuator: 3D-printed TPU bellows plus **von Mises elastic trusses**, in an antagonistic PAM joint for a rehabilitation exoskeleton; ANSYS Academic.
 - 5-parameter Mooney–Rivlin: W = c10(I1−3) + c01(I2−3) + c20(I1−3)² + c11(I1−3)(I2−3) + c02(I2−3)² + (1/d)(J−1)². Table 3 for NinjaFlex TPU (MPa): **C10 = −0.233, C01 = 2.562, C20 = 0.116, C11 = −0.561, C02 = 0.900**, incompressible; Shore 85A; ρ = 1190 kg/m³.
-- **⚠️** Dragone **took these coefficients from Tawk et al. [30]**; they didn't fit them. No stress–strain data are published. So "reproduce their fit" isn't possible. Use: a materials-library entry cited "Dragone 2022 Table 3 (after Tawk et al.)", plus a fit test on synthetic data. C10 < 0 also means the model may lose stability outside the fitted range, so the fit tool must report a valid strain range and a Drucker-stability check.
+- **⚠️** Dragone **took these coefficients from Tawk et al. [30]**; they didn't fit them. No stress–strain data are published. So "reproduce their fit" isn't possible. **Decision (Q5):** a materials-library entry labelled "secondary source (Dragone 2022 Table 3, after Tawk et al.); no test data" (U15), plus a fit-tool test on synthetic data generated from known coefficients, which passes only if the fit recovers them within a stated tolerance. C10 < 0 also means the model may lose stability outside the fitted range, so the fit tool must report a valid strain range and a Drucker-stability check.
 - **New benchmark:** the von Mises truss has a closed-form snap-through, which suits the arc-length solver.
 - Also from this paper: PAM force–contraction–pressure nonlinearity and hysteresis (`control.actuators`), and FDM print parameters (Tables 1–2) for `fabricate`.
 
@@ -129,7 +129,7 @@ Not available. Everything the brief attributes to it is **UNVERIFIED**: the S-sh
 - Hair-clip mechanism (HCM): an angled ribbon pinned at both ends; **lateral-torsional buckling** makes a bistable thin-walled dome. Tip swing ψ_l depends only on the shape factors θ and γ_s = L2/L1 (Eq. 1, within 5 % of experiment).
 - Snap time scale **t\* ~ (l²/t)·√(ρ_s/E)** (Eq. 2). A quick check against the paper's own examples gives about 67 ms vs. ~40 ms measured (PET: t = 0.381 mm, E = 1.73 GPa, l = 175 mm) and about 24 ms vs. ~16 ms (steel: t = 0.254 mm, E ≈ 200 GPa). A scaling law, good to order of magnitude: use it for T0 estimates only.
 - FEA: **Abaqus/Standard, S4R shell elements** (SI §S2). Assembly then snap.
-- **⚠️ Shells are needed.** Neither scikit-fem solids nor planar beams capture lateral-torsional buckling of a thin ribbon well. Plan: 3D co-rotational beams with torsion for a qualitative result, and the CalculiX adapter with S4/S8R shells for verification (PLAN.md Q4).
+- **⚠️ Approximation, not reproduction (owner decision Q4, 2026-12-10).** Xiong models the ribbon with shell elements. FlexSynth uses **3D co-rotational beams with torsion** (lateral-torsional buckling is a classical beam-theory effect) and checks them against **CalculiX shells** (S4/S8R). Beam theory ignores the ribbon's transverse curvature and cross-section distortion, and Xiong's FE example is not slender (width 15 mm on 87.5 mm length, ≈ 0.17). **Expected accuracy limit:** the beam model should reproduce the qualitative behaviour (two stable states, snap direction) and the tip swing ψ_l within **15 %** of the CalculiX shell result. The 15 % is engineering judgement, not a sourced number (UNVERIFIED U14). No quantitative agreement with Xiong's own Abaqus or experimental numbers is claimed.
 - Published version: not checked yet (network access needed).
 
 ## R10: Hull & Canfield (2004), DETC2004-57497

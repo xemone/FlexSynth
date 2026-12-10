@@ -1,6 +1,6 @@
 # FlexSynth architecture
 
-**Status:** draft for approval, 2026-12-10. **Decision:** Option A (a Python engine plus a three.js viewport in a native window). Planning found no blocking problem. The risks and their mitigations are in §8.
+**Status:** approved 2026-12-10. **Decision:** Option A (a Python engine plus a three.js viewport in a native window). Planning found no blocking problem. The risks and their mitigations are in §8.
 
 ## 1. The one rule
 

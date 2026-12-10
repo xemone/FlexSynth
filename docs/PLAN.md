@@ -1,6 +1,6 @@
 # FlexSynth plan
 
-**Status:** draft for approval, 2026-12-10. No application code is written until this is approved.
+**Status:** approved by the owner on 2026-12-10 (decisions in section 3).
 
 ## 1. How the work is staged
 
@@ -8,7 +8,7 @@ Each milestone is a **vertical slice**: engine code, API, GUI where relevant, be
 
 | # | Milestone | Acceptance (summary) | Depends on |
 |---|---|---|---|
-| M0 | **Skeleton:** repo, CI (Linux; macOS and Windows smoke), `pip install -e .`, `python -m flexsynth` opens a window with an empty three.js viewport, WebSocket round trip, save/load `.flexsynth`, DEPENDENCIES.md with checked versions and licences | window opens in CI under Xvfb; a round-trip test; a save/load property test | — |
+| M0 | **Skeleton:** repo, CI (Windows first, then Linux and macOS), `pip install -e .`, `python -m flexsynth` opens a window with an empty three.js viewport, WebSocket round trip, save/load `.flexsynth`, DEPENDENCIES.md with checked versions and licences | window smoke test passes on Windows (and Linux under Xvfb); a round-trip test; a save/load property test | — |
 | M1 | **Frames and specs:** frame placement, gizmo, relative poses, editable dimension labels, anchored spec cards, undo/redo, command palette; unit-aware inputs | hypothesis tests for frame transforms and unit round trips; Playwright: place, move, type a value, undo | M0 |
 | M2 | **Screw theory + FACT:** twist/wrench algebra, freedom ⇄ constraint mapping, rank diagnostics, constraint-line picking, MCM assembly, eigen-screws, ideal-flexure library | reciprocity identities; dimensions sum to 6; wire = 5 DOF, blade = 3 DOF and further Hopkins cases (once verified against Hopkins) | M1 |
 | M3 | **PRBM:** verified element library, kinetostatics, live overlay, validity warnings, Jensen bistability theorems, energy stability test, type-synthesis gallery, amplifier blocks | PRBM constants with citations; elliptic-integral tip error ≤ 0.5 % inside Θ_max; 29 four-link configurations; Jensen theorems on known cases | M2 |
@@ -48,24 +48,20 @@ Each milestone is a **vertical slice**: engine code, API, GUI where relevant, be
 
 **Added from the sources** (not in the brief): Jensen's bistability theorems (Yılmaz §3.4); the von Mises truss snap-through (Dragone); Xiong's snap-time scaling law as a T0 estimate; Thuruthel's superposition energy model; Acer's measured-Jacobian plus pseudo-inverse path in `control`.
 
-## 3. Open questions (please answer before I start M0)
+## 3. Decisions (approved by the owner, 2026-12-10)
 
-**Q1. Where should the code live?** I couldn't create a GitHub repository from this session (this session's GitHub access can't create repositories). Please create an **empty private repository named `FlexSynth`** on GitHub and tell me. I'll then attach it, push these documents, and work there. *(Default if you'd rather not: I keep working in this session's work folder, but nothing is saved once the session ends.)*
+| # | Question | Decision |
+|---|---|---|
+| Q1 | Where the code lives | The owner creates an empty private `FlexSynth` repository on GitHub. Until then the work is protected with a git bundle sent to the owner. Push as soon as the owner confirms the repository exists. |
+| Q2 | Missing papers | **Abedi 2023: skipped** (paywalled). **Howell Ch. 1:** the owner will try to download Wiley's free sample; until then it's treated as missing. Both are listed in UNVERIFIED.md with the features and tests they affect. **Standing rule:** skip paywalled sources, never look for unofficial copies (CLAUDE.md). |
+| Q3 | Modal benchmark | Replaced by closed-form Euler–Bernoulli frequencies derived in the tests: cantilever, simply supported (and fixed–fixed). No handbook values. |
+| Q4 | Xiong's ribbon | 3D co-rotational beams with torsion in FlexSynth, checked against CalculiX shells. Documented as an approximation of Xiong's shell model, with a stated accuracy limit (INDEX.md R9; UNVERIFIED.md U14). |
+| Q5 | Hyperelastic test | Dragone's coefficients stored as a material entry labelled "secondary source, no test data" (U15). The fit tool is tested on synthetic data from known coefficients and passes only if it recovers them within a stated tolerance. |
+| Q6 | 29-configuration test | Extra rules written in `docs/assumptions/type-synthesis-29.md`, marked as Claude's assumptions. No test depends on them until the owner approves. |
+| Q7 | Owner's OS | **Windows.** The native window is tested on Windows first (CI `windows-latest`). |
 
-**Q2. The two missing papers.** (a) Howell Ch. 1: you can download Wiley's free sample from your own browser: `https://catalogimages.wiley.com/images/db/pdf/047138478X.pdf`. (b) Abedi et al. 2023 is paywalled: a library copy, or skip it? *(Default: skip both for now. Yılmaz covers Howell's classification, and the S-hinge and bridge-lever amplifier are built from first principles and marked UNVERIFIED, with the Abedi benchmark deferred.)*
+The four corrections to the brief (Wu, Dragone, Xiong, Acer) and the three paper errata in INDEX.md were accepted.
 
-**Q3. The "BBCM modal estimate" benchmark has no source.** *(Proposed: replace it with modal tests against exact Euler–Bernoulli cantilever and fixed–guided frequencies, for both the co-rotational beam FE and the solid FE. Fast modal estimates via BBCM become an optional experiment, not a requirement.)*
+## 4. Next step
 
-**Q4. Thin twisted ribbons (Xiong) need shell elements.** *(Proposed: 3D co-rotational beams with torsion inside FlexSynth for a qualitative result, and the CalculiX adapter with shell elements for verification. CalculiX is free but a separate install.)*
-
-**Q5. Hyperelastic "reproduce Dragone's fit".** Dragone used published coefficients without data. *(Proposed: ship their NinjaFlex coefficients as a library entry, cited and flagged as valid only in an unstated strain range, and test the fit tool on synthetic data.)*
-
-**Q6. The 29-configuration test.** Yılmaz's figure is hand-drawn, so code needs a few extra rules (e.g. mirror images count once). *(Proposed: I derive the smallest rule set that reproduces exactly A0–A6, B1–B7, C1–C7, D1–D8, write it down, and you review it.)*
-
-**Q7. Your computer's operating system** (the one called "iO"): macOS, Windows or Linux? The brief says Linux is primary. If you'll mostly use a Mac, I'll test the native window there earlier.
-
-## 4. What I'll do right after approval
-
-1. Push these documents, `CLAUDE.md` and `docs/UNVERIFIED.md` to the repository.
-2. **M0:** check current versions and licences of every dependency (record them in `docs/DEPENDENCIES.md`), scaffold the package and front end, CI, the native window, the WebSocket round trip, save/load.
-3. Write a plain-language M0 summary: how to install, how to launch, what to try.
+**M0** (section 1), starting now.
