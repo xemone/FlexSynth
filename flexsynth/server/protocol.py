@@ -26,6 +26,20 @@ class Hello(_Msg):
     webgl2: bool | None = None
 
 
+class ViewportStatus(_Msg):
+    """What the viewport found when it tried to draw (sent once, after the first frames).
+
+    The viewport only reports facts; Python decides what they mean (see ``server/smoke.py``).
+    """
+
+    type: Literal["viewport.status"]
+    webgl2: bool
+    drawn_pixels: int = Field(ge=0)  # pixels that differ from the background after rendering
+    total_pixels: int = Field(ge=0)
+    gl_renderer: str = ""  # e.g. "ANGLE (..., SwiftShader ...)" or a real GPU name
+    gl_vendor: str = ""
+
+
 class Ping(_Msg):
     type: Literal["ping"]
     id: int
@@ -56,7 +70,7 @@ class ProjectOpen(_Msg):
 
 
 ClientMessage = Annotated[
-    Hello | Ping | ProjectGet | ProjectNew | ProjectSave | ProjectOpen,
+    Hello | ViewportStatus | Ping | ProjectGet | ProjectNew | ProjectSave | ProjectOpen,
     Field(discriminator="type"),
 ]
 client_message: TypeAdapter[ClientMessage] = TypeAdapter(ClientMessage)

@@ -37,6 +37,9 @@ class Session:
         self.viewport_ready = threading.Event()
         #: What the last viewport reported about 3D support (None until a viewport says hello).
         self.viewport_webgl2: bool | None = None
+        #: The viewport's drawing report, and an event set when it arrives.
+        self.viewport_status: P.ViewportStatus | None = None
+        self.viewport_status_ready = threading.Event()
         self._clients: set[Send] = set()
 
     # ------------------------------------------------------------- clients
@@ -89,6 +92,10 @@ class Session:
                 )
                 self.viewport_webgl2 = msg.webgl2
                 self.viewport_ready.set()
+            case P.ViewportStatus():
+                self.viewport_status = msg
+                self.viewport_webgl2 = msg.webgl2
+                self.viewport_status_ready.set()
             case P.Ping():
                 await send(P.Pong(req=msg.req, id=msg.id))
             case P.ProjectGet():

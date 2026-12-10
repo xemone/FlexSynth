@@ -14,6 +14,7 @@ import pytest
 from flexsynth import Project
 from flexsynth.launcher import RunningServer, start_server
 from flexsynth.server.session import Session
+from flexsynth.server.smoke import classify
 
 sync_api = pytest.importorskip("playwright.sync_api")
 pytestmark = pytest.mark.e2e
@@ -61,6 +62,8 @@ def test_viewport_connects_and_shows_project(
     assert page.locator("#viewport canvas").count() == 1
     assert session.viewport_ready.is_set()
     assert session.viewport_webgl2 is True
+    assert session.viewport_status_ready.wait(10)
+    assert classify(True, session.viewport_status).outcome == "RENDERED"
 
     page.wait_for_function("() => window.__flexsynth.rttMs !== null", timeout=10_000)
     assert page.evaluate("window.__flexsynth.rttMs") < 1000
@@ -88,3 +91,18 @@ def test_wrong_token_shows_offline(browser: Any, server: tuple[RunningServer, Se
     page.wait_for_timeout(1500)
     assert page.locator("#status").inner_text() == "offline"
     assert page.evaluate("window.__flexsynth.welcomed") is False
+
+
+def test_no_webgl2_is_classified_as_fallback(
+    browser: Any, server: tuple[RunningServer, Session]
+) -> None:
+    """Simulates a machine without 3D graphics: connects, shows the message, is NOT a pass."""
+    running, session = server
+    errors: list[str] = []
+    sep = "&" if "?" in running.url else "?"
+    page = _open(browser, running.url + sep + "force_no_webgl=1", errors)
+    assert "WebGL2" in page.locator("body").inner_text()
+    assert session.viewport_status_ready.wait(10)
+    result = classify(True, session.viewport_status)
+    assert result.outcome == "FALLBACK_NO_3D"
+    assert result.exit_code == 3

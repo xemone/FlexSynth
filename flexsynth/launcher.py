@@ -6,12 +6,15 @@ on the main thread (a requirement of the desktop toolkits).
 
 from __future__ import annotations
 
+import json
+import os
 import secrets
 import sys
 import threading
 import time
 import webbrowser
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
+from pathlib import Path
 from typing import Any, Literal
 
 import uvicorn
@@ -20,6 +23,10 @@ from flexsynth import __version__
 from flexsynth.model import Project
 from flexsynth.server.app import create_app
 from flexsynth.server.session import Session
+from flexsynth.server.smoke import SmokeResult, classify
+
+#: Extra time after the smoke-test limit before a frozen window is declared a failure.
+SMOKE_BACKSTOP_SECONDS = 30.0
 
 Mode = Literal["window", "browser", "headless"]
 
@@ -96,8 +103,11 @@ def run(
 ) -> int:
     """Run the app until the window closes (or Ctrl+C). Returns a process exit code.
 
-    ``smoke_test_seconds``: open the window, wait until the viewport has connected, then close
-    and return 0; return 1 if it doesn't connect in time. Used by CI.
+    ``smoke_test_seconds``: open the window, wait for the viewport to connect and report what
+    it drew, print one ``SMOKE RESULT:`` line, close, and return 0 (RENDERED), 3
+    (FALLBACK_NO_3D) or 1 (FAILED); see :mod:`flexsynth.server.smoke`. Used by CI. If the
+    ``FLEXSYNTH_SMOKE_REPORT`` environment variable names a file, the result is also written
+    there as JSON.
     """
     session = Session(project, path)
     running = start_server(session, port=port)
@@ -137,20 +147,39 @@ def _run_window(session: Session, running: RunningServer, smoke_test_seconds: fl
     session.dialogs = WindowDialogs(window)
     outcome = {"code": 0}
 
+    def emit(result: SmokeResult) -> None:
+        outcome["code"] = result.exit_code
+        print(result.line(), flush=True)
+        report = os.environ.get("FLEXSYNTH_SMOKE_REPORT")
+        if report:
+            Path(report).write_text(json.dumps(asdict(result), indent=2), encoding="utf-8")
+
+    def backstop() -> None:
+        # The window toolkit itself froze (it never ran the watchdog, or closing hung):
+        # report a real failure instead of hanging the test until CI kills it.
+        if not reported.is_set():
+            emit(SmokeResult("FAILED", "the window toolkit stopped responding"))
+        os._exit(outcome["code"])
+
+    reported = threading.Event()
+
     def smoke_watchdog() -> None:
         assert smoke_test_seconds is not None
+        deadline = time.monotonic() + smoke_test_seconds
         connected = session.viewport_ready.wait(smoke_test_seconds)
-        webgl2 = session.viewport_webgl2
-        outcome["code"] = 0 if connected and webgl2 else 1
-        if not connected:
-            print("SMOKE TEST: viewport did not connect", flush=True)
-        else:
-            print(f"SMOKE TEST: viewport connected; 3D (WebGL2) available: {webgl2}", flush=True)
+        if connected:
+            session.viewport_status_ready.wait(max(0.0, deadline - time.monotonic()))
+        emit(classify(connected, session.viewport_status))
+        reported.set()
         window.destroy()  # type: ignore[union-attr]
 
     try:
         if smoke_test_seconds is not None:
+            timer = threading.Timer(smoke_test_seconds + SMOKE_BACKSTOP_SECONDS, backstop)
+            timer.daemon = True
+            timer.start()
             webview.start(smoke_watchdog)
+            timer.cancel()
         else:
             webview.start()
     except Exception as e:  # the toolkit is missing (common on Linux)

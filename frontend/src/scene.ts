@@ -7,7 +7,20 @@ import type { FrameDoc } from "./connection";
 
 THREE.Object3D.DEFAULT_UP.set(0, 0, 1); // FlexSynth convention: right-handed, Z up
 
+/** Facts about the first rendered frames, reported to Python (which classifies them). */
+export interface RenderReport {
+  drawnPixels: number;
+  totalPixels: number;
+  glRenderer: string;
+  glVendor: string;
+}
+
+const BACKGROUND = 0x15181d;
+
 export class Viewport {
+  /** Called once, after the third frame has been drawn. */
+  onRenderReport: (r: RenderReport) => void = () => {};
+  private framesDrawn = 0;
   readonly renderer: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
   readonly camera: THREE.PerspectiveCamera;
@@ -17,7 +30,7 @@ export class Viewport {
   constructor(private readonly host: HTMLElement) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true });
     this.renderer.setPixelRatio(window.devicePixelRatio);
-    this.renderer.setClearColor(0x15181d);
+    this.renderer.setClearColor(BACKGROUND);
     host.appendChild(this.renderer.domElement);
 
     // Scene units are metres. Typical flexures are millimetres to centimetres.
@@ -39,6 +52,8 @@ export class Viewport {
     this.renderer.setAnimationLoop(() => {
       this.controls.update();
       this.renderer.render(this.scene, this.camera);
+      this.framesDrawn += 1;
+      if (this.framesDrawn === 3) this.onRenderReport(this.renderReport());
     });
   }
 
@@ -50,6 +65,27 @@ export class Viewport {
     this.renderer.domElement.style.height = `${h}px`;
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
+  }
+
+  /** Count the pixels that differ from the background in the frame just drawn. Read right
+   *  after rendering, before the browser composites, so the drawing buffer is still valid. */
+  private renderReport(): RenderReport {
+    const gl = this.renderer.getContext();
+    const w = gl.drawingBufferWidth;
+    const h = gl.drawingBufferHeight;
+    const px = new Uint8Array(w * h * 4);
+    gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    const br = (BACKGROUND >> 16) & 255;
+    const bg = (BACKGROUND >> 8) & 255;
+    const bb = BACKGROUND & 255;
+    let drawn = 0;
+    for (let i = 0; i < px.length; i += 4) {
+      if (Math.abs(px[i] - br) + Math.abs(px[i + 1] - bg) + Math.abs(px[i + 2] - bb) > 12) drawn += 1;
+    }
+    const info = gl.getExtension("WEBGL_debug_renderer_info");
+    const renderer = String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
+    const vendor = String(gl.getParameter(info ? info.UNMASKED_VENDOR_WEBGL : gl.VENDOR));
+    return { drawnPixels: drawn, totalPixels: w * h, glRenderer: renderer, glVendor: vendor };
   }
 
   /** Show each frame as a small triad at its pose (poses are relative to the parent). */
@@ -74,6 +110,8 @@ export class Viewport {
 }
 
 export function webgl2Available(): boolean {
+  // Testing aid: `?force_no_webgl=1` simulates a machine without 3D graphics.
+  if (new URLSearchParams(location.search).get("force_no_webgl") === "1") return false;
   try {
     return !!document.createElement("canvas").getContext("webgl2");
   } catch {

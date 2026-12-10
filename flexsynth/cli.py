@@ -45,7 +45,7 @@ def _add_app_args(p: argparse.ArgumentParser) -> None:
         "--smoke-test",
         type=float,
         metavar="SECONDS",
-        help="open the window, check the viewport connects within SECONDS, then exit (for CI)",
+        help="open the window, check the 3D view draws within SECONDS, then exit (for CI)",
     )
 
 

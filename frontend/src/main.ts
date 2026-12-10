@@ -14,6 +14,7 @@ interface TestHook {
   project: ProjectDoc | null;
   path: string | null;
   messages: ServerMessage[];
+  renderReport: Record<string, unknown> | null;
   send: (msg: Record<string, unknown>) => number;
 }
 declare global {
@@ -43,11 +44,30 @@ function main(): void {
   const token = new URLSearchParams(location.search).get("token") ?? "";
   const wsUrl = `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws?token=${encodeURIComponent(token)}`;
   const conn = new Connection(wsUrl, webgl2);
+
+  // Report what the viewport could draw; Python decides what it means (server/smoke.py).
+  let renderReport: Record<string, unknown> | null = webgl2
+    ? null
+    : { webgl2: false, drawn_pixels: 0, total_pixels: 0, gl_renderer: "", gl_vendor: "" };
+  const sendStatus = () => {
+    if (renderReport && conn.connected) conn.send({ type: "viewport.status", ...renderReport });
+  };
+  if (viewport) {
+    viewport.onRenderReport = (r) => {
+      renderReport = {
+        webgl2: true, drawn_pixels: r.drawnPixels, total_pixels: r.totalPixels,
+        gl_renderer: r.glRenderer, gl_vendor: r.glVendor,
+      };
+      hook.renderReport = renderReport;
+      if (hook.welcomed) sendStatus();
+    };
+  }
   let nativeDialogs = false;
   const pingSent = new Map<number, number>();
 
   const hook: TestHook = {
     connected: false, welcomed: false, rttMs: null, project: null, path: null, messages: [],
+    renderReport: null,
     send: (m) => conn.send(m),
   };
   window.__flexsynth = hook;
@@ -74,6 +94,7 @@ function main(): void {
     switch (msg.type) {
       case "welcome":
         hook.welcomed = true;
+        sendStatus(); // if the first frames were drawn before the link was up
         nativeDialogs = msg.native_dialogs;
         showProject(msg.project, msg.path, false);
         break;
