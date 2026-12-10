@@ -1,6 +1,6 @@
 # FlexSynth plan
 
-**Status:** approved by the owner on 2026-12-10 (decisions in section 3). **M0** built and tested locally; awaiting its first CI run (see docs/milestones/M0.md).
+**Status:** approved by the owner on 2026-12-10 (decisions in section 3). **M0 signed off 2026-12-10** (CI run 48590488276 green, Windows window test RENDERED; owner's local Windows run RENDERED with GPU, `software=False`). **M1** in progress.
 
 ## 1. How the work is staged
 
