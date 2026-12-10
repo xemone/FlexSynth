@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>FlexSynth</title>
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+  </head>
+  <body>
+    <header id="topbar">
+      <span class="brand">FlexSynth</span>
+      <span id="project-name" title="Project name">…</span>
+      <span id="dirty" title="Unsaved changes" hidden>●</span>
+      <span class="spacer"></span>
+      <button id="btn-new" type="button" title="New project">New</button>
+      <button id="btn-open" type="button" title="Open a .flexsynth file">Open…</button>
+      <button id="btn-save" type="button" title="Save (Ctrl+S)">Save</button>
+      <button id="btn-save-as" type="button" title="Save as a new file">Save as…</button>
+      <span id="status" class="status offline" title="Connection to the Python engine">offline</span>
+    </header>
+    <div id="viewport"></div>
+    <div id="toasts" aria-live="polite"></div>
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>
