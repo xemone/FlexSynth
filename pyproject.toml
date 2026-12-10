@@ -1,0 +1,72 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "flexsynth"
+description = "Design, synthesize, analyse and export compliant mechanisms in one 3D viewport."
+readme = "README.md"
+requires-python = ">=3.12,<3.15"
+license = "LicenseRef-Proprietary"
+authors = [{ name = "FlexSynth contributors" }]
+dynamic = ["version"]
+dependencies = [
+    # Versions checked 2026-12-10; see docs/DEPENDENCIES.md before changing.
+    "numpy>=2.5,<3",
+    "pydantic>=2.14,<3",
+    "fastapi>=0.166,<1",
+    "uvicorn>=0.56,<1",
+    "websockets>=17.4,<18",
+    "pywebview>=6.2,<7",
+    "pint>=0.26,<1",
+]
+
+[project.optional-dependencies]
+linux-window = ["pywebview[pyside6]>=6.2,<7"]
+dev = [
+    "pytest>=9.2",
+    "pytest-asyncio>=1.5",
+    "hypothesis>=6.170",
+    "httpx2>=2.18",
+    "ruff>=0.17",
+    "mypy>=2.4",
+]
+e2e = ["playwright>=1.65"]
+
+[project.scripts]
+flexsynth = "flexsynth.cli:main"
+
+[tool.hatch.version]
+path = "flexsynth/__init__.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["flexsynth"]
+
+[tool.hatch.build.targets.sdist]
+exclude = ["docs/references/*.pdf", "frontend/node_modules"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+asyncio_default_fixture_loop_scope = "function"
+markers = [
+    "slow: takes more than a few seconds",
+    "window: opens a real native window (needs a desktop session)",
+    "e2e: drives the GUI in a browser with Playwright",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+extend-exclude = ["frontend", "flexsynth/web/dist"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "RUF"]
+
+[tool.mypy]
+python_version = "3.12"
+packages = ["flexsynth"]
+warn_unused_ignores = true
+check_untyped_defs = true
+disallow_untyped_defs = true
+ignore_missing_imports = true
