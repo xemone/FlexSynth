@@ -202,9 +202,19 @@ export class Viewport {
       this.renderer.render(this.scene, this.camera);
       this.css.render(this.scene, this.camera);
       this.cardAnchor.element.style.zIndex = "100000"; // the card stays above every label
+      this.fitCard();
       this.framesDrawn += 1;
       if (this.framesDrawn === 3) this.onRenderReport(this.renderReport());
     });
+  }
+
+  /** The card ends above the hint line at the bottom; anything below that scrolls inside it. */
+  private fitCard(): void {
+    const card = this.cardAnchor.element.firstElementChild as HTMLElement | null;
+    if (!card || !this.cardAnchor.visible) return;
+    const room = this.host.getBoundingClientRect().bottom - 56 - card.getBoundingClientRect().top;
+    const want = `${Math.max(160, Math.floor(room))}px`;
+    if (card.style.maxHeight !== want) card.style.maxHeight = want;
   }
 
   // ------------------------------------------------------------------ layout
@@ -368,7 +378,8 @@ export class Viewport {
 
   private updateSelectionVisuals(): void {
     const fv = this.primary && this.view ? this.view.frames[this.primary] : undefined;
-    this.cardAnchor.visible = !!fv && !this.placing; // out of the way while placing
+    // The card steps aside while placing, and while measuring between two frames.
+    this.cardAnchor.visible = !!fv && !this.placing && !this.secondary;
     if (fv) this.cardAnchor.position.set(...fv.world.translation);
     if (!this.secondary) this.setMeasurement(null);
     for (const [id, o] of this.objs) {

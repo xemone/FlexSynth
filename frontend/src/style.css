@@ -13,6 +13,7 @@
 }
 html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); overflow: hidden; }
 #topbar {
+  white-space: nowrap; overflow: hidden;
   position: fixed; inset: 0 0 auto 0; height: 40px; z-index: 10;
   display: flex; align-items: center; gap: 8px; padding: 0 12px;
   background: var(--bar); border-bottom: 1px solid var(--line);
@@ -113,3 +114,6 @@ kbd { font: 11px ui-monospace, monospace; border: 1px solid var(--line); border-
 .palette-box li.empty { color: var(--muted); cursor: default; }
 .card-head.clickable { cursor: pointer; }
 .spec-card[data-open=true] { border-color: #3a4250; }
+#topbar button { white-space: nowrap; flex: none; }
+#project-name { max-width: 240px; overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; }
+@media (max-width: 1250px) { #btn-palette kbd, #modes button:not(.active) { display: none; } }

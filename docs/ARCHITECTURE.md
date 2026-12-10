@@ -97,7 +97,9 @@ class ExternalAdapter(Solver):  # file-based: write deck → run → parse
 
 - three.js (WebGL2) scene that mirrors the Python scene graph; instanced glyphs for frames, constraint lines and springs; a shader-based scalar field for stress, safety factor and density.
 - UI primitives (brief §3): transform gizmo, editable 3D dimension labels, radial menu, anchored spec cards, billboard mini-plots, motion scrubber, command palette, console overlay (sends code to the Python session, which runs it with the project API in scope).
-- State flow: `snapshot` on connect, then `patch` messages (JSON Patch on the scene document), plus binary `field`/`mesh` frames keyed by id. Gizmo drags send at most one `intent` per animation frame and render the server's answer, so the display shows what Python computed rather than a local guess.
+- **As built in M1:** the viewport does no unit or transform maths. Every snapshot carries a `view` that Python computed: world poses, values already formatted in the display units, spec cards with their fields. Typed text goes back as text (`frame.edit`, `dimension.edit`, `spec.edit`) and Python parses it with pint. Undo keeps the whole project before and after each step (simple, and fine at M1 sizes); gizmo drags carry a `group` id so one drag is one undo step. Measuring two frames is a `measure` request answered by a `measurement` message.
+- **Planned, not built yet:** JSON Patch diffs instead of full snapshots, the radial menu, snapping to surfaces (needs M4 geometry).
+- State flow (target): `snapshot` on connect, then `patch` messages (JSON Patch on the scene document), plus binary `field`/`mesh` frames keyed by id. Gizmo drags send at most one `intent` per animation frame and render the server's answer, so the display shows what Python computed rather than a local guess.
 - Built with Vite into `flexsynth/web/dist`. CI checks that the committed `dist` matches the source.
 
 ## 7. Plugins
