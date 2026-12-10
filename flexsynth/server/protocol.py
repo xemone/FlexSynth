@@ -69,14 +69,92 @@ class ProjectOpen(_Msg):
     path: str | None = None
 
 
+class CommandMsg(_Msg):
+    """Run one command (see ``flexsynth.model.commands``). Values are SI.
+
+    ``group``: consecutive commands with the same group merge into one undo step (one drag).
+    """
+
+    type: Literal["command"]
+    command: dict[str, Any]
+    group: str | None = Field(default=None, max_length=64)
+
+
+FrameField = Literal["x", "y", "z", "a", "b", "c", "name", "role", "parent"]
+
+
+class FrameEdit(_Msg):
+    """A value typed into a frame card: offset x/y/z, Euler angles a/b/c (project convention),
+    name, role or parent (a frame id, or "" for the world)."""
+
+    type: Literal["frame.edit"]
+    frame_id: str
+    field: FrameField
+    text: str = Field(max_length=200)
+
+
+class DimensionEdit(_Msg):
+    """A value typed into a dimension label: moves or turns frame ``b`` relative to ``a``."""
+
+    type: Literal["dimension.edit"]
+    a: str
+    b: str
+    kind: Literal["distance", "angle"]
+    text: str = Field(max_length=200)
+
+
+class SpecAdd(_Msg):
+    type: Literal["spec.add"]
+    frame_id: str
+    kind: str
+
+
+class SpecEdit(_Msg):
+    """Change one field of a spec. Numbers with units come as ``text``; choices as ``value``."""
+
+    type: Literal["spec.edit"]
+    spec_id: str
+    field: str
+    text: str | None = Field(default=None, max_length=200)
+    value: Any = None
+
+
+class Undo(_Msg):
+    type: Literal["undo"]
+
+
+class Redo(_Msg):
+    type: Literal["redo"]
+
+
 ClientMessage = Annotated[
-    Hello | ViewportStatus | Ping | ProjectGet | ProjectNew | ProjectSave | ProjectOpen,
+    Hello
+    | ViewportStatus
+    | Ping
+    | ProjectGet
+    | ProjectNew
+    | ProjectSave
+    | ProjectOpen
+    | CommandMsg
+    | FrameEdit
+    | DimensionEdit
+    | SpecAdd
+    | SpecEdit
+    | Undo
+    | Redo,
     Field(discriminator="type"),
 ]
 client_message: TypeAdapter[ClientMessage] = TypeAdapter(ClientMessage)
 
 
 # ----------------------------------------------------------------- server → client
+class History(BaseModel):
+    can_undo: bool = False
+    can_redo: bool = False
+    undo_label: str | None = None
+    redo_label: str | None = None
+
+
 class Welcome(_Msg):
     type: Literal["welcome"] = "welcome"
     app_version: str
@@ -84,6 +162,10 @@ class Welcome(_Msg):
     native_dialogs: bool
     project: dict[str, Any]
     path: str | None
+    view: dict[str, Any] = Field(default_factory=dict)
+    options: dict[str, Any] = Field(default_factory=dict)
+    history: History = Field(default_factory=History)
+    dirty: bool = False
 
 
 class Pong(_Msg):
@@ -92,10 +174,14 @@ class Pong(_Msg):
 
 
 class Snapshot(_Msg):
+    """The whole project plus what the viewport should show (computed in Python)."""
+
     type: Literal["project.snapshot"] = "project.snapshot"
     project: dict[str, Any]
     path: str | None
     dirty: bool
+    view: dict[str, Any] = Field(default_factory=dict)
+    history: History = Field(default_factory=History)
 
 
 class Notice(_Msg):
