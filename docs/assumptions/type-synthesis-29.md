@@ -33,20 +33,62 @@ Four links: ground G, input link I, coupler C, output link O. Joints: J1 (I–C)
 
 No mirror-image rule is needed, because the input link is fixed by Y1 and so the linkage has no symmetry to remove.
 
-## Result
+## Result: how many designs, with and without the extra rule
 
-Rules Y1–Y4 plus A1–A3 give **exactly the 29 configurations in Fig. 4-5**: 7 + 7 + 7 + 8, the same set with nothing extra and nothing missing. Checked by enumeration on 2026-12-10.
+Counted by `docs/assumptions/enumerate_29.py` (documentation only, not a test), 2026-12-10.
 
-## Claude's reading of Fig. 4-5 (please check this too)
+| Rules used | Designs produced | Compared with Fig. 4-5 |
+|---|---|---|
+| Yılmaz's rules Y1–Y4 (with A2, A3) **without A1** | **32** | all 29 of the figure, plus 3 that are not in it |
+| The same **plus A1** | **29** | **identical** to the figure: nothing extra, nothing missing |
 
-Notation: (J1, C, J2, O, J3), read from the upright figure. The left vertical link is the input, the top link the coupler, the right vertical link the output.
+**The three designs that rule A1 removes** (each has only pin–pin compliant segments and no flexural pivot, so nothing in it stores bending energy):
 
-| | | | | | | | |
-|---|---|---|---|---|---|---|---|
-| A0 P R P R P | A1 P R P S X | A2 P R X S P | A3 P R X S X | A4 X S P R P | A5 P S X R P | A6 X S X R P | |
-| B1 P S P S X | B2 P S X S P | B3 P S X S X | B4 X S X S X | B5 X S X S P | B6 X S P S P | B7 X S P S X | |
-| C1 P R P R F | C2 P R F R P | C3 F R P R P | C4 P R F R F | C5 F R P R F | C6 F R F R P | C7 F R F R F | |
-| D1 F R P S X | D2 F R X S P | D3 F R X S X | D4 F R P S P | D5 P S X R F | D6 X S P R F | D7 X S X R F | D8 P S P R F |
+| Removed design | Letters (J1, C, J2, O, J3) | Symbols |
+|---|---|---|
+| 1 | P R P S P | ◎ – rigid – ◎ – compliant – ◎ |
+| 2 | P S P R P | ◎ – compliant – ◎ – rigid – ◎ |
+| 3 | P S P S P | ◎ – compliant – ◎ – compliant – ◎ |
+
+## The full list of 29, in Fig. 4-5's order and notation (please check one against another)
+
+Legend, as printed in Yılmaz's Fig. 4-5 (p. 37): **◎ revolute joint**, **⊕ flexural pivot**, **■ clamped connection**, **rigid segment** (drawn as a hollow double-line bar), **compliant segment** (drawn as a thick single line).
+
+How to read a row: every design starts the same way, ground ◎ rigid input link (rule Y1). The row then lists, in order, joint J1 (input–coupler), the coupler C, joint J2 (coupler–output), the output link O, and joint J3 (output–ground). Letters: P = ◎, F = ⊕, X = ■, R = rigid, S = compliant. Read with the page turned so the labels are upright, the left vertical link is the input, the top link the coupler and the right vertical link the output.
+
+| Label | Letters (J1, C, J2, O, J3) | Symbols |
+|---|---|---|
+| A0 | P R P R P | ◎ – rigid – ◎ – rigid – ◎ |
+| A1 | P R P S X | ◎ – rigid – ◎ – compliant – ■ |
+| A2 | P R X S P | ◎ – rigid – ■ – compliant – ◎ |
+| A3 | P R X S X | ◎ – rigid – ■ – compliant – ■ |
+| A4 | X S P R P | ■ – compliant – ◎ – rigid – ◎ |
+| A5 | P S X R P | ◎ – compliant – ■ – rigid – ◎ |
+| A6 | X S X R P | ■ – compliant – ■ – rigid – ◎ |
+| B1 | P S P S X | ◎ – compliant – ◎ – compliant – ■ |
+| B2 | P S X S P | ◎ – compliant – ■ – compliant – ◎ |
+| B3 | P S X S X | ◎ – compliant – ■ – compliant – ■ |
+| B4 | X S X S X | ■ – compliant – ■ – compliant – ■ |
+| B5 | X S X S P | ■ – compliant – ■ – compliant – ◎ |
+| B6 | X S P S P | ■ – compliant – ◎ – compliant – ◎ |
+| B7 | X S P S X | ■ – compliant – ◎ – compliant – ■ |
+| C1 | P R P R F | ◎ – rigid – ◎ – rigid – ⊕ |
+| C2 | P R F R P | ◎ – rigid – ⊕ – rigid – ◎ |
+| C3 | F R P R P | ⊕ – rigid – ◎ – rigid – ◎ |
+| C4 | P R F R F | ◎ – rigid – ⊕ – rigid – ⊕ |
+| C5 | F R P R F | ⊕ – rigid – ◎ – rigid – ⊕ |
+| C6 | F R F R P | ⊕ – rigid – ⊕ – rigid – ◎ |
+| C7 | F R F R F | ⊕ – rigid – ⊕ – rigid – ⊕ |
+| D1 | F R P S X | ⊕ – rigid – ◎ – compliant – ■ |
+| D2 | F R X S P | ⊕ – rigid – ■ – compliant – ◎ |
+| D3 | F R X S X | ⊕ – rigid – ■ – compliant – ■ |
+| D4 | F R P S P | ⊕ – rigid – ◎ – compliant – ◎ |
+| D5 | P S X R F | ◎ – compliant – ■ – rigid – ⊕ |
+| D6 | X S P R F | ■ – compliant – ◎ – rigid – ⊕ |
+| D7 | X S X R F | ■ – compliant – ■ – rigid – ⊕ |
+| D8 | P S P R F | ◎ – compliant – ◎ – rigid – ⊕ |
+
+Count by group: A 7 (A0–A6), B 7 (B1–B7), C 7 (C1–C7), D 8 (D1–D8) = 29.
 
 ## What the owner needs to decide
 

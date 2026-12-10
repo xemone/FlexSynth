@@ -30,7 +30,7 @@ Checked 2026-12-10 against the PyPI JSON API and the npm registry: latest stable
 | `linux-window` | pywebview[pyside6] → PySide6 6.12.1, QtPy 2.4.3 | PySide6: **LGPL-3.0** (or GPL); QtPy MIT | Linux only. Chosen over PyQt6 (GPL) and over GTK (needs system packages). |
 | `mesh` (M4+) | trimesh 5.2.4 (MIT), meshio 5.3.5 (MIT, last release 2024-01-31), ezdxf 1.4.5 (MIT) | permissive | meshio is stable but slow-moving; keep an eye on it |
 | `cad` (M4+) | build123d 0.14.0, cadquery-ocp 8.0.1.1.0 | Apache-2.0 (OCCT itself is LGPL-2.1 with exception) | large wheels; Python < 3.15 |
-| `fea` (M6+) | scikit-fem 12.0.2 (BSD), pyamg 5.4.1 (MIT), gmsh 4.15.2 | gmsh is **GPL-2.0-or-later** | ⚠️ gmsh is GPL. Fine for personal use and for an optional extra the user installs; **it must not become a hard dependency if FlexSynth is ever distributed under a non-GPL licence.** Owner decision needed before any public release. |
+| `fea` (M6+) | scikit-fem 12.0.2 (BSD), pyamg 5.4.1 (MIT), gmsh 4.15.2 | gmsh is **GPL-2.0-or-later** | ⚠️ gmsh is GPL. It stays **optional**. **Owner decision (2026-12-10): call gmsh as a separate program, never import its Python module:** FlexSynth writes a geometry file, runs the `gmsh` executable, and reads the mesh file back. Final licence decision: see "Before any public release". |
 | `opt` (M7+) | nlopt 2.11.0 (MIT; its MMA is Svanberg's), cma 4.6.0 (BSD-3-Clause) | permissive | |
 | `control` (M10) | control 0.10.2 (BSD-3-Clause; PyPI name `control`, not `python-control`) | permissive | |
 | external solver | CalculiX (separate program, GPL) | GPL | run as a separate process through a file-based adapter, never linked |
@@ -58,6 +58,15 @@ Checked 2026-12-10 against the PyPI JSON API and the npm registry: latest stable
 
 Node.js 22 LTS was used to build. The built files are committed in `flexsynth/web/dist/`, so a normal install needs no Node.
 
+## Before any public release (open decisions)
+
+The owner will check these before sharing FlexSynth; this list is **not legal advice**.
+
+1. **gmsh (GPL-2.0-or-later).** Currently optional and run as a separate program (above). Decide whether that is acceptable for the chosen FlexSynth licence, or drop it.
+2. **CalculiX (GPL-2.0).** Used only as a separate program for cross-checks, same question as gmsh.
+3. **PySide6 / Qt (LGPL-3.0)**, in the Linux window extra only. Check the LGPL conditions if FlexSynth is ever shipped as a bundled executable.
+4. FlexSynth's own licence: not chosen yet.
+
 ## Version policy
 
 - `pyproject.toml` sets a lower bound at the checked minor version and an upper bound below the next major version, e.g. `numpy>=2.5,<3`.
@@ -66,11 +75,15 @@ Node.js 22 LTS was used to build. The built files are committed in `flexsynth/we
 
 ## CI (GitHub Actions)
 
-| Action | Version used | Note |
+Versions are read from the CI log, not assumed (owner's instruction 2026-12-10). The "Versions" step prints the Python build; the "Set up job" step names the commit (SHA) each action resolved to.
+
+| Item | Version | Read from |
 |---|---|---|
-| actions/checkout | v5 | Not re-checked: the build session can't read other GitHub repositories. Bump if CI warns about deprecated runtimes. |
-| actions/setup-python | v6 | same |
-| actions/setup-node | v5 | same |
+| actions/checkout | v5 → SHA fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 | run 48588389938, windows job, "Set up job" |
+| actions/setup-python | v6 → SHA ece7cb06caefa5fff74198d8649806c4678c61a1 | same |
+| actions/setup-node | v5 | to be filled from the next run's frontend job |
+| Python on Windows | 3.13.17 (64-bit) | run 48588389938, windows job, pytest header |
+| Python on Linux, macOS; Node, npm | to be filled from the next run | |
 
 ## System packages
 

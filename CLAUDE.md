@@ -50,7 +50,7 @@ FlexSynth is a desktop app for designing, analysing and exporting compliant mech
 
 ## Working rules
 
-- A milestone is done only when its acceptance tests pass in CI (`docs/PLAN.md`).
+- A milestone is signed off only when **both** (1) its acceptance tests pass in CI (`docs/PLAN.md`), including the Windows window test reporting `SMOKE RESULT: RENDERED` (a no-3D fallback is not a pass), **and** (2) the owner has followed `docs/USER_GUIDE.md` on their own Windows machine and confirmed it works. Don't start the next milestone before then.
 - Small, reviewable commits. At the end of each milestone, write a short plain-language summary for a novice: what was built, how to run it, what to try.
 - Before adding or pinning a dependency, check the current stable version, its licence and pip availability, and record them in `docs/DEPENDENCIES.md`.
 - Never present a topology-optimization result as final until it has passed nonlinear FEA and fatigue verification.
