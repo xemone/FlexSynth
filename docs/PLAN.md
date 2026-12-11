@@ -1,6 +1,6 @@
 # FlexSynth plan
 
-**Status:** approved by the owner on 2026-12-10 (decisions in section 3). **M0 signed off 2026-12-10** (CI run 48590488276 green, Windows window test RENDERED; owner's local Windows run RENDERED with GPU, `software=False`). **M1 built**, waiting for green CI and the owner's Windows run (see `docs/milestones/M1.md`).
+**Status:** approved by the owner on 2026-12-10 (decisions in section 3). **M0 signed off 2026-12-10** (CI run 48590488276 green, Windows window test RENDERED; owner's local Windows run RENDERED with GPU, `software=False`). **M1 signed off 2026-12-11** (CI run 48675245816 green, Windows RENDERED; owner's Windows run RENDERED with GPU, all M1 features working). **M2** in progress.
 
 ## 1. How the work is staged
 
@@ -64,4 +64,4 @@ The four corrections to the brief (Wu, Dragone, Xiong, Acer) and the three paper
 
 ## 4. Next step
 
-**M1** sign-off (CI plus the owner's Windows run), then **M2**.
+**M2** (screw theory and FACT).
