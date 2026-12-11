@@ -64,6 +64,8 @@ extend-exclude = ["frontend", "flexsynth/web/dist"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "UP", "B", "SIM", "RUF"]
+# Engineering formulas read better with real maths symbols (× − – ν σ ρ α γ ...).
+allowed-confusables = ["×", "−", "–", "ν", "σ", "ρ", "α", "γ", "∘", "′"]
 
 [tool.mypy]
 python_version = "3.12"

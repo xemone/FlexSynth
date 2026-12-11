@@ -65,7 +65,7 @@ def test_shipped_viewport_is_complete() -> None:
 def test_engine_does_not_import_the_gui() -> None:
     """Architecture rule: the engineering/data layer must not pull in the server or the window."""
     code = (
-        "import sys, flexsynth, flexsynth.model\n"
+        "import sys, flexsynth, flexsynth.model, flexsynth.screw, flexsynth.fact\n"
         "gui = ('fastapi', 'uvicorn', 'webview', 'flexsynth.server')\n"
         "bad = [m for m in gui if m in sys.modules]\n"
         "print(','.join(bad))\n"
