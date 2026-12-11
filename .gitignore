@@ -5,3 +5,15 @@ node_modules/
 frontend/dist/
 .pytest_cache/
 *.bundle
+
+# Reference PDFs that may not be redistributed (PROMPT.md working rule 8).
+# Keep them in your own copy of docs/references/; INDEX.md says where to get each.
+docs/references/acer-sabanovic-3rrr.pdf
+docs/references/hull-canfield-2004-subdivision.pdf
+docs/references/thuruthel-2019-bistable-gripper.pdf
+docs/references/wu-2023-thesis.pdf
+docs/references/xiong-prestressed-swimming.pdf
+docs/references/yilmaz-2013-msc-thesis.pdf
+docs/references/hopkins-2007-fact-thesis.pdf
+docs/references/howell-2001-ch1.pdf
+docs/references/abedi-2023-s-hinge-micropositioner.pdf

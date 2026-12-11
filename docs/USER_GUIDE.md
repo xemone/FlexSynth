@@ -23,6 +23,16 @@ This guide grows with each milestone. It is written for people who are new to co
    ```
    The `-e` means "editable": when you change the Python code, FlexSynth uses your change straight away.
 
+### Is my folder a real clone?
+
+`git pull` only works in a folder made by `git clone`. To check, in the FlexSynth folder run:
+
+```powershell
+git remote -v
+```
+
+It should print two lines with `https://github.com/xemone/FlexSynth.git`. If it prints nothing, or says "not a git repository", the folder is a plain copy: make a fresh one with step 2 above (in a different folder, e.g. `FlexSynth-github`), then do steps 3 and 4 inside it.
+
 ### Updating to a new version
 
 In the FlexSynth folder, with `(.venv)` active:
@@ -33,6 +43,16 @@ python -m pip install -e ".[dev]"
 ```
 
 Run the install line again after every update: a new version can need new packages (M1 added **scipy**).
+
+### Reference PDFs (the papers FlexSynth is built from)
+
+Only papers that may be shared freely are in the repository (`docs/references/INDEX.md` lists each one, its licence and where to get it). Put the others in your own `docs\references\` folder by hand, with the file names given in INDEX.md; git ignores them, so they are never uploaded.
+
+> **One-time note (December 2026):** six PDFs were taken out of the repository because their licences don't allow sharing. The first `git pull` after that change deletes them from your folder too. To get them back afterwards, run this once in the FlexSynth folder (they stay on your computer only):
+>
+> ```powershell
+> git restore --source=1c68701 -- "docs/references/*.pdf"
+> ```
 
 *Linux:* `python3.13 -m venv .venv`, `source .venv/bin/activate`, `pip install -e ".[dev,linux-window]"`. The window also needs some system libraries, listed in `docs/DEPENDENCIES.md`. *macOS:* the same as Linux, without `linux-window`.
 

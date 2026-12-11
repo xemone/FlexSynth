@@ -2,21 +2,26 @@
 
 What FlexSynth takes from each source, and where the full text differs from what the project brief expected. Read on 2026-12-10.
 
-**Status key:** ✅ in `docs/references/` and read · ⛔ missing · ⚠️ the brief's expectation needed correcting.
+**Status key:** ✅ in `docs/references/` and read · 🔒 read, but kept out of git (local copy only) · ⛔ missing · ⚠️ the brief's expectation needed correcting.
 
-| # | File | Status |
-|---|---|---|
-| R1 | `wu-2023-thesis.pdf` | ✅ 182 pp. |
-| R2 | `yilmaz-2013-msc-thesis.pdf` | ✅ 124 pp. |
-| R3 | `howell-2001-ch1.pdf` | ⛔ not supplied. Wiley hosts a free sample chapter (catalogimages.wiley.com/images/db/pdf/047138478X.pdf); this session's network blocks that host. |
-| R4 | `dematias-2026-designs-review.pdf` | ✅ 48 pp. |
-| R5 | `abedi-2023-s-hinge-micropositioner.pdf` | ⛔ not supplied; paywalled (*Precision Engineering* 83, 2023), no open copy found. |
-| R6 | `acer-sabanovic-3rrr.pdf` | ✅ 6 pp. |
-| R7 | `dragone-2022-actuators.pdf` | ✅ 19 pp. |
-| R8 | `thuruthel-2019-bistable-gripper.pdf` | ✅ 7 pp. |
-| R9 | `xiong-prestressed-swimming.pdf` | ✅ 25 pp. (preprint with supplementary information) |
-| R10 | `hull-canfield-2004-subdivision.pdf` | ✅ 30 pp. |
-| R11 | `hull-2007-nasa-tp-214960.pdf` | ✅ 36 pp. |
+**Copyright (PROMPT.md working rule 8, audited 2026-12-11).** Only openly redistributable PDFs are committed, because the repository is public. The others are listed in `.gitignore`: keep them in your own `docs/references/` folder, and get them from the place given here. "Unverified" means the licence could not be confirmed from the PDF itself; such files are treated as not redistributable until someone checks.
+
+| # | File | Status | Licence | In git? | Where to get it |
+|---|---|---|---|---|---|
+| R1 | `wu-2023-thesis.pdf` | 🔒 182 pp. | PhD thesis deposited on HAL (open access to read). The cover shows no Creative Commons licence, so the author keeps the copyright | no | https://inria.hal.science/tel-04160409 |
+| R2 | `yilmaz-2013-msc-thesis.pdf` | 🔒 124 pp. | METU MSc thesis; no licence statement in the PDF, so the author keeps the copyright | no | METU open archive (search the title at https://open.metu.edu.tr) |
+| R3 | `howell-2001-ch1.pdf` | ⛔ not supplied | Wiley (publisher copyright); free sample chapter | no | catalogimages.wiley.com/images/db/pdf/047138478X.pdf |
+| R4 | `dematias-2026-designs-review.pdf` | ✅ 48 pp. | open access, **CC BY** (MDPI, stated on page 1) | **yes** | *Designs* 10(4):70 (MDPI) |
+| R5 | `abedi-2023-s-hinge-micropositioner.pdf` | ⛔ not supplied | Elsevier (publisher copyright, paywalled) | no | *Precision Engineering* 83 (2023), paywalled |
+| R6 | `acer-sabanovic-3rrr.pdf` | 🔒 6 pp. | conference paper, probably IEEE ICIT (venue unverified, U9); publisher copyright | no | IEEE Xplore, or ask the authors |
+| R7 | `dragone-2022-actuators.pdf` | ✅ 19 pp. | open access, **CC BY** (MDPI, stated on page 1) | **yes** | *Actuators* 11, 32 (MDPI) |
+| R8 | `thuruthel-2019-bistable-gripper.pdf` | 🔒 7 pp. | arXiv preprint; the arXiv licence chosen by the authors is unverified (arXiv was not reachable from the build machine). The arXiv default licence does not allow others to redistribute | no | https://arxiv.org/abs/1902.04896 |
+| R9 | `xiong-prestressed-swimming.pdf` | 🔒 25 pp. (preprint with supplementary information) | preprint; licence unverified | no | search the title on arXiv |
+| R10 | `hull-canfield-2004-subdivision.pdf` | 🔒 30 pp. | ASME DETC2004 conference paper (ASME copyright; a university co-author, so not a pure US-Government work) | no | NASA Technical Reports Server (ntrs.nasa.gov), or ASME |
+| R11 | `hull-2007-nasa-tp-214960.pdf` | ✅ 36 pp. | NASA Technical Paper, US-Government work, report page: "Unclassified-Unlimited" distribution | **yes** | NASA Technical Reports Server (ntrs.nasa.gov) |
+| R12 | `hopkins-2007-fact-thesis.pdf` | ⛔ on the owner's computer only, not read yet; 393 pp., 75 MB, **scanned**: check every value against the page image (working rule 9) | MIT thesis; MIT keeps the copyright, readable free on DSpace | no (too big for git and not redistributable) | https://dspace.mit.edu/handle/1721.1/39879 |
+
+**Still in the Git history.** The six 🔒 files above that were committed on 2026-12-10 (commit 44a5113) are removed from the current files but remain in older commits. Removing them from the history means rewriting every commit and force-pushing; that needs the owner's OK and has not been done.
 
 ---
 
@@ -159,3 +164,21 @@ Received 9 Apr 2026, published 6 Jul 2026. Bibliometric review of 10,425 Scopus 
 | `optimize` | R10, R11, R1 §5.3, R4 | Sigmund 1997; Wang, Lazarov & Sigmund 2011; Svanberg (MMA) |
 | `verify`, `fabricate` | R6 (wire EDM, 0.8 mm), R7 (FDM parameters), R4 | S-N and Goodman data from handbooks |
 | `control` | R1 Ch. 6, R6, R7 | piezo hysteresis model (choose and cite at M10) |
+
+---
+
+## R12: Hopkins (2007), MS thesis, MIT, *Design of Parallel Flexure Systems via Freedom and Constraint Topologies (FACT)*
+
+**Modules:** `screw`, `fact`. Supervisor M. L. Culpepper. 393 pp. **Scanned with machine-read text** (working rule 9): every value taken from it must be checked against the page image and cited by page and figure or equation number.
+
+| Chapter | What we take | Module |
+|---|---|---|
+| Ch. 3 | Twists, wrenches and their reciprocity | `screw.algebra` (cross-check of conventions) |
+| Ch. 4 | Pure translations and rotational "hoops" | `fact` |
+| Ch. 5 | Freedom and constraint spaces | `screw.spaces` |
+| Ch. 6 | Hyperboloid and cylindroid | `fact` (space shapes, viewport) |
+| Ch. 7–9 | Cases 0–6, their types and the symmetry proof; the 26 freedom/constraint pairs | `fact.library`, tests |
+| Ch. 10 | The six-step FACT process, redundant-constraint selection, three case studies (spherical ball joint, five-axis STM probe, rotary flexure) | `fact.synthesis`, tests |
+
+Not yet read: the PDF is on the owner's computer only. Page-by-page entries are added in M2.1 as each value is checked.
+
