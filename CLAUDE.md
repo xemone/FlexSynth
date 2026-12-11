@@ -13,7 +13,9 @@ FlexSynth is a desktop app for designing, analysing and exporting compliant mech
 
 - **SI internally:** m, N, Pa, kg, s, rad. Convert only at the API/UI boundary with `flexsynth.units` (pint). UI defaults: mm, N, MPa, degrees.
 - Right-handed frames, **Z up**. Poses are relative to the parent frame: translation + unit quaternion stored as (w, x, y, z). Euler angles exist only for display, with the convention stated.
-- **Twist** = [ω; v], **wrench** = [f; τ], both 6-vectors in a stated frame. Reciprocal product = ω·τ + v·f. 6×6 stiffness and compliance matrices use the same ordering. Adjoint transforms move twists and wrenches between frames.
+- **Twist** = [ω; v], **wrench** = [f; τ], both 6-vectors in a stated frame. Reciprocal product = ω·τ + v·f. One adjoint `[[R, 0], [p̂R, R]]` moves both twists and wrenches between frames (`flexsynth.screw.adjoint`).
+- **6×6 stiffness K:** rows and columns in twist order [ω; v]; it gives the wrench reordered as [τ; f], so K is symmetric and the energy is ½ tᵀKt (w = ΔKt). Compliance C = K⁻¹. Frame change: K_parent = Ad⁻ᵀ K Ad⁻¹ (`flexsynth.screw.stiffness`).
+- **Bodies** (M2): a frame belongs to the rigid body of its nearest ancestor-or-self with role Ground, Output, Input or RigidBody. Flexure elements run from end `a` to end `b`; the analysis works out which end is on ground.
 - Planar beam convention (Wu 2023; Yılmaz 2013): s = arc length from the clamped end, θ(s) = tangent angle, positive counter-clockwise; Fx along the undeformed axis, Fy transverse, Mo at the free end.
 
 ## Citation rule (mandatory)

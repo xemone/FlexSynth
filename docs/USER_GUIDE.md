@@ -76,7 +76,7 @@ A **frame** is a named point with its own little set of axes: a place on your me
 
 ![Measuring between two frames](images/m1-measure.png)
 
-**Specs.** At the bottom of the card, the **+ Add a spec…** list offers the spec types: Freedom (which directions may move), Range (how far), Stiffness, Stiffness ratio, Natural frequency, Safety factor. Click a spec's title to open or fold it. Its grey dot means "not checked yet": the engineering that checks specs arrives from M2 on. The starting numbers in a new spec are placeholders to edit, not recommendations.
+**Specs.** At the bottom of the card, the **+ Add a spec…** list offers the spec types: Freedom (which directions may move), Range (how far), Stiffness, Stiffness ratio, Natural frequency, Safety factor. Click a spec's title to open or fold it. Its grey dot means "not checked yet"; from M2 on, Freedom, Stiffness and Stiffness ratio specs are checked against your flexures (see section 4). The starting numbers in a new spec are placeholders to edit, not recommendations.
 
 **Commands (Ctrl+K).** Press **Ctrl+K** (or **Commands**) and type part of what you want, e.g. `undo`, `inch`, `gizmo`, `delete`. Enter runs the highlighted command.
 
@@ -98,7 +98,52 @@ A **frame** is a named point with its own little set of axes: a place on your me
 | Ctrl+K | command palette |
 | Ctrl+S | save |
 
-## 4. Use FlexSynth from Python
+## 4. Flexures (M2)
+
+A **flexure** is a thin, bendy part that joins two rigid bodies. FlexSynth M2 has two kinds:
+
+- a **wire** (a thin rod): it stops the body moving *along* the wire and lets it do everything else (5 freedoms);
+- a **blade** (a thin sheet): it stops movement in its own plane and lets the body tilt and slide across it (3 freedoms).
+
+Put several flexures between the ground and a moving body, and FlexSynth works out which movements are left. This is called *Freedom and Constraint Topology* (FACT).
+
+**Bodies.** A frame with role **Ground**, **Output**, **Input** or **RigidBody** stands for a rigid part. Every frame under it in the tree (its children, their children, …) is a point on that same part. So put a frame where each flexure is clamped, as a child of the ground or of the moving part.
+
+![An xy stage held by three wires](images/m2-stage.png)
+
+**Join two frames with a flexure.** Select the frame where it is clamped to the ground, **Shift+click** the frame on the moving part, then click **+ wire** or **+ blade** in the yellow measuring label (or use the command palette: `wire`, `blade`). The flexure is drawn between the two frames and its card opens.
+
+![Adding a blade from the measuring label](images/m2-join-blade.png)
+
+**The flexure card.** Type a name, change its ends, and give the material and size: **E** (Young's modulus, in GPa: steel is about 200, aluminium about 70), **Poisson ν** (about 0.3 for metals), the wire **Diameter**, or the blade's **Width** and **Thickness** and which axis of the fixed-end frame its width runs along. FlexSynth has no built-in materials: you type what you will use.
+
+**Empty boxes are allowed.** A flexure with no size or material is an *ideal* constraint: FlexSynth can still work out the freedoms, but not how stiff they are.
+
+![The card of a selected wire](images/m2-wire-card.png)
+
+**What the body can do.** Select a frame on the moving part. Its card shows **Flexures on stage**: for example `3 flexures · 3 constraints → 3 freedoms`, and a list such as "slide along x", "slide along y", "turn about z through the body origin". When the sizes and material are given, each freedom has its stiffness (how hard it is to push, e.g. `0.345 N/mm`). If flexures double up (*redundant* constraints, which fight each other when parts are made slightly wrong), the card says so. Warnings appear when a flexure is too short and thick for the formulas to hold.
+
+**Arrows in the viewport.** The freedoms of the selected body are drawn on it: double arrows for sliding, a curved arrow around a line for turning. Colours: **green** = a freedom you asked for; **orange** = a freedom you did *not* ask for (an extra one); **red dashed** = a freedom you asked for that the flexures block.
+
+**Specs are checked now.** The dot on a spec turns **green** (met), **red** (not met) or stays **grey** (not checked yet). Under the spec title the card says why, for example "The flexures allow 4 freedoms: 2 more than asked; 1 asked for but blocked.", followed by lines listing the extra and the blocked movements. Checked in M2:
+
+| Spec | Checked how |
+|---|---|
+| Freedom | the flexures must allow exactly the ticked directions |
+| Stiffness | stiffness of the body in that direction (needs sizes and material) |
+| Stiffness ratio | stiffest blocked direction ÷ softest free direction (needs a Freedom spec on the same frame) |
+| Range, Natural frequency, Safety factor | not yet: these need the large-deflection and dynamics milestones |
+
+**Delete** removes the selected flexure, and **Ctrl+Z** brings it back, as with frames. Deleting a frame also deletes the flexures attached to it.
+
+| Key | Does |
+|---|---|
+| Shift+click, then **+ wire** / **+ blade** | join the two frames with a flexure |
+| click a flexure | select it and open its card |
+| Delete | delete the selected flexure |
+| Escape | clear the selection |
+
+## 5. Use FlexSynth from Python
 
 Make a file called `first.py`:
 
@@ -122,7 +167,38 @@ Run it with `python -m flexsynth run first.py`, then open the result with `pytho
 
 > Inside FlexSynth every length is in **metres** and every angle in **radians**. Multiplying by `mm` or `deg` converts for you (`20 * mm` is 0.020). You can also give text: `xyz=("0", "0", "20 mm")`. The app shows millimetres and degrees; the command palette switches to cm, µm, inches or radians.
 
-## 5. Check that everything works
+### Flexures from Python (M2)
+
+```python
+from flexsynth import Project, specs
+from flexsynth.fact.mechanism import analyse_body, evaluate
+from flexsynth.units import mm
+
+p = Project.new("xy_stage")
+ground = p.add_frame("ground", role="Ground")
+stage = p.add_frame("stage", role="Output", parent=ground, xyz=(0, 0, 40 * mm))
+
+# Three upright steel wires, 0.5 mm thick, from the ground up to the stage.
+for i, (x, y) in enumerate([(20 * mm, 0), (-10 * mm, 17 * mm), (-10 * mm, -17 * mm)]):
+    g = p.add_frame(f"g{i}", parent=ground, xyz=(x, y, 0))
+    s = p.add_frame(f"s{i}", parent=stage, xyz=(x, y, 0))
+    p.add_wire(g, s, diameter="0.5 mm", youngs="200 GPa", poisson=0.3)
+
+# What may the stage do?
+a = analyse_body(p, stage)
+for axis in a.freedom.readable():
+    print("free:", axis.kind, [round(c, 3) for c in axis.direction])
+
+# The stage should slide in x and y and turn about z.
+(free,) = p.require(stage, specs.Freedom(translations=["x", "y"], rotations=["z"]))
+result = evaluate(p, free)
+print(result.status, "-", result.message)
+p.save("xy_stage.flexsynth")
+```
+
+It prints the three freedoms (slide x, slide y, turn about z) and `met - The flexures allow exactly these 3 freedoms.` Open `xy_stage.flexsynth` in the app to see it. Blades work the same way: `p.add_blade(g, s, width_axis="y", width="10 mm", thickness="0.2 mm", youngs="70 GPa", poisson=0.33)`.
+
+## 6. Check that everything works
 
 ```powershell
 python -m pytest
@@ -136,7 +212,7 @@ $env:FLEXSYNTH_WINDOW_TESTS = "1"; python -m pytest tests/window -v
 
 A window flashes up and closes, and the test reports `passed`.
 
-## 6. If something goes wrong
+## 7. If something goes wrong
 
 | Problem | What to do |
 |---|---|
