@@ -15,6 +15,7 @@ from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 
+from flexsynth.model.elements import Element
 from flexsynth.model.frames import Pose, Role, new_id
 from flexsynth.model.project import Project
 from flexsynth.model.specs import Spec, spec_adapter
@@ -174,6 +175,46 @@ class RemoveSpec(_Cmd):
             return "delete spec"
 
 
+class AddElement(_Cmd):
+    kind: Literal["add_element"] = "add_element"
+    element: Element
+
+    def apply(self, p: Project) -> None:
+        p.add_element(self.element)
+
+    def label(self, p: Project) -> str:
+        return f"add {self.element.title.lower()}"
+
+
+class UpdateElement(_Cmd):
+    kind: Literal["update_element"] = "update_element"
+    element_id: str
+    changes: dict[str, Any]
+
+    def apply(self, p: Project) -> None:
+        p.update_element(self.element_id, **self.changes)
+
+    def label(self, p: Project) -> str:
+        try:
+            return f"edit {p.element(self.element_id).label()}"
+        except KeyError:
+            return "edit flexure"
+
+
+class RemoveElement(_Cmd):
+    kind: Literal["remove_element"] = "remove_element"
+    element_id: str
+
+    def apply(self, p: Project) -> None:
+        p.remove_element(self.element_id)
+
+    def label(self, p: Project) -> str:
+        try:
+            return f"delete {p.element(self.element_id).label()}"
+        except KeyError:
+            return "delete flexure"
+
+
 class SetSettings(_Cmd):
     kind: Literal["set_settings"] = "set_settings"
     name: str | None = None
@@ -202,6 +243,9 @@ Command = Annotated[
     | AddSpec
     | UpdateSpec
     | RemoveSpec
+    | AddElement
+    | UpdateElement
+    | RemoveElement
     | SetSettings,
     Field(discriminator="kind"),
 ]

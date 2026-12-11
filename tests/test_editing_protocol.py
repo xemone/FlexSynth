@@ -176,3 +176,81 @@ def test_measure_between_two_frames(ws: Any) -> None:
         "distance": "20 mm",
         "angle": "0 deg",
     }
+
+
+# ---------------------------------------------------------------- M2: flexures
+
+
+def _wire_stage(ws: Any) -> dict[str, Any]:
+    """Three vertical wires from ground-side frames to stage-side frames (an x-y-θz stage)."""
+    snap: dict[str, Any] = {}
+    for i, (x, y) in enumerate([(20, 0), (-10, 17.32), (-10, -17.32)]):
+        for side, parent, z in (("g", "g", 0), ("s", "s", 0)):
+            cmd = {
+                "kind": "add_frame",
+                "name": f"{side}{i}",
+                "parent_id": parent,
+                "id": f"{side}{i}",
+                "pose": {"translation": [x * mm, y * mm, z]},
+            }
+            _send(ws, {"type": "command", "command": cmd})
+        snap = _send(ws, {"type": "element.add", "kind": "wire", "a": f"g{i}", "b": f"s{i}"})
+    return snap
+
+
+def test_flexures_show_the_stage_freedoms(ws: Any, session: Session) -> None:
+    snap = _wire_stage(ws)
+    view = snap["view"]
+    assert len(view["elements"]) == 3 and view["elements"][0]["length"] == "20 mm"
+    body = view["bodies"]["s"]
+    assert body["report"] == {"constraints": 3, "independent": 3, "redundant": 0, "freedoms": 3}
+    texts = sorted(m["text"] for m in body["freedoms"])
+    assert texts == ["slide along x", "slide along y", "turn about z through the body origin"]
+    assert "stiffness_note" in body  # no sizes or material yet
+    assert snap["history"]["undo_label"] == "add wire"
+
+    snap = _send(ws, {"type": "spec.add", "frame_id": "s", "kind": "freedom"})
+    (spec,) = snap["view"]["specs"]
+    assert spec["status"] == "violated" and len(spec["result"]["extra"]) == 3
+    for axis in ("x", "y"):
+        _send(
+            ws,
+            {
+                "type": "spec.edit",
+                "spec_id": spec["id"],
+                "field": "translations",
+                "value": ["x", "y"][: "xy".index(axis) + 1],
+            },
+        )
+    snap = _send(
+        ws, {"type": "spec.edit", "spec_id": spec["id"], "field": "rotations", "value": ["z"]}
+    )
+    assert snap["view"]["specs"][0]["status"] == "met"
+
+
+def test_typed_flexure_sizes_give_stiffness(ws: Any, session: Session) -> None:
+    snap = _wire_stage(ws)
+    for e in snap["view"]["elements"]:
+        for field, text in (("diameter", "0.5"), ("youngs", "200"), ("poisson", "0.3")):
+            snap = _send(
+                ws, {"type": "element.edit", "element_id": e["id"], "field": field, "text": text}
+            )
+    wire = session.project.elements[0]
+    assert math.isclose(wire.diameter or 0, 0.5 * mm) and math.isclose(wire.youngs or 0, 200e9)
+    assert snap["view"]["elements"][0]["fields"]["youngs"] == "200"
+    body = snap["view"]["bodies"]["s"]
+    assert "stiffness_note" not in body
+    assert all(m["stiffness"].endswith(("N/mm", "N·mm/rad")) for m in body["freedoms"])
+    # An empty box clears the value again.
+    e0 = snap["view"]["elements"][0]["id"]
+    snap = _send(ws, {"type": "element.edit", "element_id": e0, "field": "diameter", "text": ""})
+    assert session.project.elements[0].diameter is None
+    err = _send_expect_error(
+        ws, {"type": "element.edit", "element_id": e0, "field": "poisson", "text": "0.7"}
+    )
+    assert "0.5" in err
+
+
+def test_flexure_between_the_same_frame_is_refused(ws: Any) -> None:
+    err = _send_expect_error(ws, {"type": "element.add", "kind": "blade", "a": "s", "b": "s"})
+    assert "different frames" in err

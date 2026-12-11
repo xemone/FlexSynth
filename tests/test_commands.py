@@ -86,6 +86,7 @@ def test_undo_then_redo_restores_exactly(p: Project, data: st.DataObject) -> Non
 def _commands(p: Project) -> st.SearchStrategy[dict]:
     ids = [f.id for f in p.frames] or ["missing"]
     fid = st.sampled_from(ids)
+    eid = st.sampled_from([e.id for e in p.elements] or ["missing"])
     t = st.tuples(*[st.floats(-1, 1, allow_nan=False)] * 3)
     return st.one_of(
         st.builds(lambda n: {"kind": "add_frame", "name": n}, st.text(min_size=1, max_size=5)),
@@ -105,6 +106,17 @@ def _commands(p: Project) -> st.SearchStrategy[dict]:
             st.floats(0, 1),
         ),
         st.builds(lambda f: {"kind": "add_spec", "spec": {"kind": "freedom", "frame_id": f}}, fid),
+        st.builds(
+            lambda a, b: {"kind": "add_element", "element": {"kind": "wire", "a_id": a, "b_id": b}},
+            fid,
+            fid,
+        ),
+        st.builds(
+            lambda e, d: {"kind": "update_element", "element_id": e, "changes": {"diameter": d}},
+            eid,
+            st.floats(-1e-3, 1e-2),
+        ),
+        st.builds(lambda e: {"kind": "remove_element", "element_id": e}, eid),
         st.builds(lambda n: {"kind": "set_settings", "name": n}, st.text(min_size=1, max_size=5)),
     )
 

@@ -14,6 +14,7 @@ from flexsynth import __version__
 from flexsynth.geometry import transforms as tf
 from flexsynth.model import SCHEMA_VERSION, CommandStack, Pose, Project, ProjectError
 from flexsynth.model import commands as C
+from flexsynth.model.elements import element_type
 from flexsynth.model.specs import spec_type
 from flexsynth.server import protocol as P
 from flexsynth.server import view
@@ -164,6 +165,13 @@ class Session:
             case P.SpecEdit():
                 self.run(self._spec_edit(msg))
                 await self.broadcast_snapshot(msg.req)
+            case P.ElementAdd():
+                cls = element_type(msg.kind)
+                self.run(C.AddElement(element=cls(a_id=msg.a, b_id=msg.b)))  # type: ignore[arg-type]
+                await self.broadcast_snapshot(msg.req)
+            case P.ElementEdit():
+                self.run(self._element_edit(msg))
+                await self.broadcast_snapshot(msg.req)
             case P.Measure():
                 proj = self.project
                 await send(
@@ -249,6 +257,25 @@ class Session:
         if msg.field == "reference_frame_id" and msg.value == "":
             changes[msg.field] = None
         return C.UpdateSpec(spec_id=s.id, changes=changes)
+
+    def _element_edit(self, msg: P.ElementEdit) -> Any:
+        p = self.project
+        e = p.element(msg.element_id)
+        fields = type(e).model_fields
+        if msg.field not in fields or msg.field in ("id", "kind"):
+            raise ValueError(f"a {e.title.lower()} has no editable field {msg.field!r}")
+        extra = fields[msg.field].json_schema_extra
+        ui = extra.get("ui", {}) if isinstance(extra, dict) else {}
+        try:
+            kind: Kind | None = Kind(str(ui.get("kind", ""))) if isinstance(ui, dict) else None
+        except ValueError:
+            kind = None
+        if kind is not None:
+            text = (msg.text or "").strip()
+            # An empty box clears an optional size or material value.
+            value = None if text == "" else parse(text, kind, p.units)
+            return C.UpdateElement(element_id=e.id, changes={msg.field: value})
+        return C.UpdateElement(element_id=e.id, changes={msg.field: msg.value})
 
     async def _ask(self, fn: Callable[[Dialogs], str | None], msg: Any, send: Send) -> str | None:
         if self.dialogs is None:

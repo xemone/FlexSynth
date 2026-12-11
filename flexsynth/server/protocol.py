@@ -119,6 +119,25 @@ class SpecEdit(_Msg):
     value: Any = None
 
 
+class ElementAdd(_Msg):
+    """Join two frames with a flexure: ``a`` stays put (ground side), ``b`` moves."""
+
+    type: Literal["element.add"]
+    kind: Literal["wire", "blade"]
+    a: str
+    b: str
+
+
+class ElementEdit(_Msg):
+    """Change one field of an element. Numbers with units come as ``text``; choices as ``value``."""
+
+    type: Literal["element.edit"]
+    element_id: str
+    field: str
+    text: str | None = Field(default=None, max_length=200)
+    value: Any = None
+
+
 class Measure(_Msg):
     """Ask for the distance and angle between two frames (answered with ``Measurement``)."""
 
@@ -148,6 +167,8 @@ ClientMessage = Annotated[
     | DimensionEdit
     | SpecAdd
     | SpecEdit
+    | ElementAdd
+    | ElementEdit
     | Measure
     | Undo
     | Redo,

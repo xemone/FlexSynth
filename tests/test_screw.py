@@ -127,6 +127,21 @@ def test_freedom_plus_constraint_is_six(lines: list) -> None:
     assert free.reciprocal().same_as(cons)
 
 
+@settings(max_examples=150)
+@given(st.lists(st.tuples(points, directions), min_size=0, max_size=7))
+def test_readable_basis_describes_the_same_space(lines: list) -> None:
+    """Whatever basis readable() picks, it must span exactly the freedom space."""
+    from flexsynth.fact.mechanism import unit_twist
+
+    ws = np.array([line(p, d) for p, d in lines]).reshape(-1, 6)
+    free = ScrewSystem.span(ws).reciprocal()
+    axes = free.readable()
+    assert len(axes) == free.dim
+    if axes:
+        again = ScrewSystem.span([unit_twist(a) for a in axes], free.length_scale)
+        assert again.same_as(free)
+
+
 @given(st.lists(st.tuples(points, directions), min_size=1, max_size=6))
 def test_length_scale_does_not_change_the_answer(lines: list) -> None:
     ws = np.array([line(p, d) for p, d in lines])

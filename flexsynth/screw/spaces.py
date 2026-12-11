@@ -158,30 +158,62 @@ class ScrewSystem:
 
         The translations are the twists in the space with ω = 0. The remaining basis twists get
         orthonormal ω parts, and any part of their v that a translation in the space could
-        supply is removed, which puts each axis where it is easiest to read.
+        supply is removed, which puts each axis where it is easiest to read. Directions are
+        the coordinate axes x, y, z wherever the space contains them (any basis describes the
+        same space; this one is the easiest to read).
         """
         if self.dim == 0:
             return []
         q = self._scaled()
         om = q[:, :3]
         # Coefficient combinations whose ω part vanishes give the translations.
-        _, s, vt = np.linalg.svd(om.T) if om.size else (None, np.zeros(0), np.eye(self.dim))
+        _, s, vt = np.linalg.svd(om.T)
         r = int(np.sum(s > RANK_TOLERANCE * (s[0] if s.size and s[0] > 0 else 1.0)))
         trans = vt[r:] @ q
-        rot_coeff = vt[:r]
-        rot = rot_coeff @ q
-        # Orthonormal ω directions for the rotational part.
+        rot = vt[:r] @ q
+        if trans.shape[0]:
+            v = _axis_aligned(trans[:, 3:])
+            trans = np.hstack([np.zeros_like(v), v])
         if r:
             u, sw, _ = np.linalg.svd(rot[:, :3], full_matrices=False)
             rot = (u / sw).T @ rot  # the ω parts become orthonormal rows
+            w = rot[:, :3]
+            rot = (_axis_aligned(w) @ w.T) @ rot  # same space, ω along x, y, z where possible
         # Remove from each rotation's v whatever the translations can supply.
         if trans.shape[0] and r:
             tv, _ = _orthonormal_rows(trans[:, 3:])
             rot[:, 3:] -= (rot[:, 3:] @ tv.T) @ tv
         s_inv = np.linalg.inv(_scaling(self.length_scale))
-        out = [axis_of(row @ s_inv, self.length_scale) for row in trans]
-        tv_dirs = [axis_of(row @ s_inv, self.length_scale) for row in rot]
-        return out + tv_dirs
+        rows = [_clean(row @ s_inv) for row in (*trans, *rot)]
+        return [axis_of(row, self.length_scale) for row in rows]
+
+
+def _clean(row: np.ndarray) -> np.ndarray:
+    """Zero the round-off (1e-16) left in components that should be exactly 0."""
+    out = row.copy()
+    for part in (slice(0, 3), slice(3, 6)):
+        big = float(np.abs(out[part]).max())
+        out[part][np.abs(out[part]) < 1e-12 * big] = 0.0
+    return out
+
+
+def _axis_aligned(w: Matrix) -> Matrix:
+    """An orthonormal basis (rows) of the span of the orthonormal rows ``w`` (3-vectors), using
+    the coordinate axes x, y, z first wherever the span contains them."""
+    proj = w.T @ w
+    # An axis counts as "in the span" only if it is within 1e-9 rad of it: the distance of e
+    # from the span, |e - P e|, is that angle (measuring |P e| ≈ 1 instead would let axes
+    # tens of µrad away through).
+    chosen: list[np.ndarray] = [e for e in np.eye(3) if np.linalg.norm(e - proj @ e) < 1e-9]
+    for row in w:
+        if len(chosen) == w.shape[0]:
+            break
+        resid = row - sum(((row @ c) * c for c in chosen), np.zeros(3))
+        n = float(np.linalg.norm(resid))
+        if n > 1e-6:
+            v = resid / n
+            chosen.append(v if v[np.argmax(np.abs(v))] > 0 else -v)
+    return np.array(chosen[: w.shape[0]])
 
 
 @dataclass(frozen=True)
