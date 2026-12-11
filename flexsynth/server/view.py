@@ -46,6 +46,7 @@ def frame_view(p: Project, frame_id: str) -> dict[str, Any]:
     t = f.pose.translation
     out: dict[str, Any] = {
         "id": f.id,
+        "body_id": body_of(p, f).id,
         "world": {"translation": list(world.translation), "rotation": list(world.rotation)},
         "fields": {
             "x": _number(t[0], Kind.LENGTH, p),
@@ -180,6 +181,8 @@ def element_view(p: Project, e: ElementBase) -> dict[str, Any]:
         "length": format_value(p.distance(e.a_id, e.b_id), Kind.LENGTH, p.units, 4),
         "fields": fields,
         "units": units,
+        # Sizes in metres, for drawing only (None = not given yet).
+        "size": {k: getattr(e, k, None) for k in ("diameter", "width", "thickness")},
     }
     axis = getattr(e, "width_axis", None)
     if axis is not None:

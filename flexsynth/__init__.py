@@ -11,7 +11,7 @@ Quick start (Python)::
 Launch the app with ``python -m flexsynth`` (on Windows: ``py -m flexsynth``).
 """
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"
 
 from flexsynth import units
 from flexsynth.model import Blade, Frame, Pose, Project, Role, Wire, specs

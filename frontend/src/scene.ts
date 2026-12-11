@@ -5,7 +5,8 @@ import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { TransformControls } from "three/addons/controls/TransformControls.js";
 import { CSS2DObject, CSS2DRenderer } from "three/addons/renderers/CSS2DRenderer.js";
-import type { FrameDoc, PoseDoc, Quat, Vec3, ViewDoc } from "./connection";
+import type { AxisView, FrameDoc, PoseDoc, Quat, Vec3, ViewDoc } from "./connection";
+import { FlexureLayer, type GlyphStyle } from "./flexures";
 
 THREE.Object3D.DEFAULT_UP.set(0, 0, 1); // FlexSynth convention: right-handed, Z up
 
@@ -26,6 +27,8 @@ export interface SceneEvents {
   drag(frameId: string, world: PoseDoc, group: string): void;
   dragEnd(): void;
   editDimension(a: string, b: string, kind: "distance" | "angle", text: string): void;
+  selectElement(id: string): void;
+  join(kind: "wire" | "blade"): void;
 }
 
 const BACKGROUND = 0x15181d;
@@ -106,6 +109,8 @@ export class Viewport {
   readonly cardAnchor: CSS2DObject;
   /** Measurement between two selected frames. */
   readonly measure: { line: THREE.Line; label: CSS2DObject; dist: HTMLSpanElement; ang: HTMLSpanElement };
+  /** Wires, blades and motion glyphs. */
+  readonly flex: FlexureLayer;
 
   private framesDrawn = 0;
   private readonly objs = new Map<string, FrameObj>();
@@ -117,6 +122,7 @@ export class Viewport {
   private view: ViewDoc | null = null;
   private primary: string | null = null;
   private secondary: string | null = null;
+  private element: string | null = null;
   private placing = false;
   private dragging = false;
   private dragGroup = "";
@@ -177,11 +183,27 @@ export class Viewport {
     const ang = editableSpan("ang", "Angle between the two selected frames: click to type a value (turns the second one)", (t) => {
       if (this.primary && this.secondary) this.events?.editDimension(this.primary, this.secondary, "angle", t);
     });
-    mEl.append(dist, " · ∠ ", ang);
+    const join = document.createElement("span");
+    join.className = "join";
+    for (const kind of ["wire", "blade"] as const) {
+      const b = document.createElement("button");
+      b.textContent = `+ ${kind}`;
+      b.dataset.join = kind;
+      b.title = kind === "wire"
+        ? "Join these two frames with a wire (a slender rod: 1 constraint)"
+        : "Join these two frames with a blade (a thin sheet: 3 constraints), its width along the first frame's y axis";
+      b.onpointerdown = (e) => e.stopPropagation();
+      b.onclick = (e) => { e.stopPropagation(); this.events?.join(kind); };
+      join.appendChild(b);
+    }
+    mEl.append(dist, " · ∠ ", ang, join);
     const mLabel = new CSS2DObject(mEl);
     mLabel.visible = false;
     this.scene.add(mLine, mLabel);
     this.measure = { line: mLine, label: mLabel, dist, ang };
+
+    this.flex = new FlexureLayer(this.scene);
+    this.flex.onSelect = (id) => this.events?.selectElement(id);
 
     this.gizmo = new TransformControls(this.camera, this.renderer.domElement);
     this.gizmo.setSize(0.8);
@@ -202,16 +224,18 @@ export class Viewport {
       this.renderer.render(this.scene, this.camera);
       this.css.render(this.scene, this.camera);
       this.cardAnchor.element.style.zIndex = "100000"; // the card stays above every label
-      this.fitCard();
+      this.flex.cardAnchor.element.style.zIndex = "100000";
+      this.fitCard(this.cardAnchor);
+      this.fitCard(this.flex.cardAnchor);
       this.framesDrawn += 1;
       if (this.framesDrawn === 3) this.onRenderReport(this.renderReport());
     });
   }
 
   /** The card ends above the hint line at the bottom; anything below that scrolls inside it. */
-  private fitCard(): void {
-    const card = this.cardAnchor.element.firstElementChild as HTMLElement | null;
-    if (!card || !this.cardAnchor.visible) return;
+  private fitCard(anchor: CSS2DObject): void {
+    const card = anchor.element.firstElementChild as HTMLElement | null;
+    if (!card || !anchor.visible) return;
     const room = this.host.getBoundingClientRect().bottom - 56 - card.getBoundingClientRect().top;
     const want = `${Math.max(160, Math.floor(room))}px`;
     if (card.style.maxHeight !== want) card.style.maxHeight = want;
@@ -270,7 +294,7 @@ export class Viewport {
       const badges = view.specs.filter((sp) => sp.frame_id === f.id).map((sp) => {
         const b = document.createElement("span");
         b.className = `badge status-${sp.status}`;
-        b.title = `${sp.title}: ${sp.summary}`;
+        b.title = `${sp.title}: ${sp.summary} — ${sp.result.message}`;
         return b;
       });
       el.replaceChildren(document.createTextNode(f.name), ...badges);
@@ -304,7 +328,29 @@ export class Viewport {
     }
     if (this.primary && !seen.has(this.primary)) this.primary = null;
     if (this.secondary && !seen.has(this.secondary)) this.secondary = null;
+    if (this.element && !view.elements.some((e) => e.id === this.element)) this.element = null;
+    this.flex.setElements(view.elements, this.element, !this.placing);
+    this.flex.setGlyphs(this.glyphSets(view));
     this.updateSelectionVisuals();
+  }
+
+  /** Motions to draw: those of the selected frame's body (or of the body the selected flexure
+   *  holds), plus what a violated Freedom spec on the selected frame has extra or misses. */
+  private glyphSets(view: ViewDoc): { axes: AxisView[]; style: GlyphStyle }[] {
+    let bodyId: string | undefined;
+    if (this.primary) bodyId = view.frames[this.primary]?.body_id;
+    if (this.element) bodyId = Object.values(view.bodies).find((b) => b.elements.includes(this.element!))?.body_id;
+    const body = bodyId ? view.bodies[bodyId] : undefined;
+    const sets: { axes: AxisView[]; style: GlyphStyle }[] = [];
+    if (body?.freedoms) sets.push({ axes: body.freedoms, style: "free" });
+    if (this.primary) {
+      for (const sp of view.specs) {
+        if (sp.frame_id !== this.primary || sp.status !== "violated") continue;
+        if (sp.result.extra?.length) sets.push({ axes: sp.result.extra, style: "extra" });
+        if (sp.result.missing?.length) sets.push({ axes: sp.result.missing, style: "missing" });
+      }
+    }
+    return sets;
   }
 
   private createFrame(id: string): FrameObj {
@@ -355,9 +401,10 @@ export class Viewport {
   }
 
   // ------------------------------------------------------------------ selection
-  setSelection(primary: string | null, secondary: string | null): void {
+  setSelection(primary: string | null, secondary: string | null, element: string | null = null): void {
     this.primary = primary;
     this.secondary = secondary;
+    this.element = element;
     if (this.view) this.setScene(this.frames, this.view);
   }
 
@@ -498,7 +545,11 @@ export class Viewport {
       }
       this.raycaster.setFromCamera(this.pointerNdc(e), this.camera);
       const handles = [...this.objs.values()].map((o) => o.handle);
-      const hit = this.raycaster.intersectObjects(handles, false)[0];
+      const hit = this.raycaster.intersectObjects([...handles, ...this.flex.pickables()], false)[0];
+      if (hit?.object.userData.elementId) {
+        this.events?.selectElement(String(hit.object.userData.elementId));
+        return;
+      }
       const id = hit ? String(hit.object.userData.frameId) : null;
       this.events?.select(id, e.shiftKey);
     });

@@ -3,7 +3,7 @@
 // snapshot, and the screen shows that snapshot.
 
 import "./style.css";
-import { FrameCard } from "./cards";
+import { ElementCard, FrameCard } from "./cards";
 import { Connection, type History, type Options, type ProjectDoc, type ServerMessage, type Vec3, type ViewDoc } from "./connection";
 import { Palette, type Action } from "./palette";
 import { Viewport, webgl2Available, type GizmoMode, type GizmoSpace } from "./scene";
@@ -21,11 +21,13 @@ interface TestHook {
   path: string | null;
   selected: string | null;
   secondary: string | null;
+  element: string | null;
   snapshots: number;
   messages: ServerMessage[];
   renderReport: Record<string, unknown> | null;
   send: (msg: Record<string, unknown>) => number;
   select: (id: string | null) => void;
+  selectElement: (id: string | null) => void;
   screenOf: (world: Vec3) => { x: number; y: number } | null;
   gizmoHandle: (axis: string) => { x: number; y: number } | null;
 }
@@ -41,9 +43,13 @@ function toast(text: string, kind: "info" | "error" = "info"): void {
   setTimeout(() => el.remove(), kind === "error" ? 8000 : 3000);
 }
 
+/** Whether keys should go to a text box rather than to the viewport's shortcuts. A ticked
+ *  checkbox keeps focus but takes no typing, so shortcuts (Esc, Delete, ...) still work. */
 const isTyping = () => {
   const a = document.activeElement;
-  return !!a && (a.tagName === "INPUT" || a.tagName === "SELECT" || a.tagName === "TEXTAREA");
+  if (!a) return false;
+  if (a instanceof HTMLInputElement) return !["checkbox", "radio", "button"].includes(a.type);
+  return a.tagName === "SELECT" || a.tagName === "TEXTAREA";
 };
 
 function main(): void {
@@ -69,6 +75,7 @@ function main(): void {
   let history: History | null = null;
   let selected: string | null = null;
   let secondary: string | null = null;
+  let element: string | null = null;
   let placing = false;
   let gizmoMode: GizmoMode = "translate";
   let gizmoSpace: GizmoSpace = "parent";
@@ -82,9 +89,10 @@ function main(): void {
 
   const hook: TestHook = {
     connected: false, welcomed: false, rttMs: null, project: null, view: null, history: null, path: null,
-    selected: null, secondary: null, snapshots: 0, messages: [], renderReport: null,
+    selected: null, secondary: null, element: null, snapshots: 0, messages: [], renderReport: null,
     send: (m) => conn.send(m),
     select: (id) => select(id, false),
+    selectElement: (id) => selectElement(id),
     screenOf: (w) => viewport?.screenOf(w) ?? null,
     gizmoHandle: (axis) => viewport?.gizmoHandle(axis) ?? null,
   };
@@ -117,15 +125,24 @@ function main(): void {
         removeSpec: (spec_id) => command({ kind: "remove_spec", spec_id }),
       })
     : null;
+  const elementCard = viewport
+    ? new ElementCard(viewport.flex.cardAnchor.element, () => options, {
+        editElement: (element_id, field, payload) => conn.send({ type: "element.edit", element_id, field, ...payload }),
+        removeElement: (element_id) => command({ kind: "remove_element", element_id }),
+      })
+    : null;
 
   // ---------------------------------------------------------------- selection and display
   const refresh = () => {
     hook.selected = selected;
     hook.secondary = secondary;
+    hook.element = element;
     if (!project || !view) return;
+    // Scene first (the new snapshot), then the selection that may refer to new items in it.
     viewport?.setScene(project.frames, view);
-    viewport?.setSelection(selected, secondary);
+    viewport?.setSelection(selected, secondary, element);
     card?.update(selected, project, view);
+    elementCard?.update(element, project, view);
     if (selected && secondary) conn.send({ type: "measure", a: selected, b: secondary });
     updateHud();
   };
@@ -137,6 +154,14 @@ function main(): void {
       selected = id;
       secondary = null;
     }
+    element = null;
+    refresh();
+  };
+
+  const selectElement = (id: string | null) => {
+    element = id;
+    selected = null;
+    secondary = null;
     refresh();
   };
 
@@ -162,6 +187,7 @@ function main(): void {
     redoBtn.title = h.redo_label ? `Redo ${h.redo_label} (Ctrl+Shift+Z)` : "Nothing to redo";
     if (selected && !p.frames.some((f) => f.id === selected)) selected = null;
     if (secondary && !p.frames.some((f) => f.id === secondary)) secondary = null;
+    if (element && !v.elements.some((e) => e.id === element)) element = null;
     refresh();
     if (firstView && p.frames.length > 0) { viewport?.frameAll(); firstView = false; }
   };
@@ -174,6 +200,16 @@ function main(): void {
     return `frame ${nextFrameNo}`;
   };
   let pendingSelectName: string | null = null;
+  let pendingJoin: { a: string; b: string } | null = null;
+
+  const join = (kind: "wire" | "blade") => {
+    if (!selected || !secondary) {
+      toast("Select one frame, then Shift+click a second frame to join them.", "error");
+      return;
+    }
+    pendingJoin = { a: selected, b: secondary };
+    conn.send({ type: "element.add", kind, a: selected, b: secondary });
+  };
 
   const setPlacing = (on: boolean) => {
     placing = on;
@@ -193,6 +229,8 @@ function main(): void {
       drag: (frame_id, pose, group) => command({ kind: "set_pose", frame_id, pose, world: true }, group),
       dragEnd: () => {},
       editDimension: (a, b, kind, text) => conn.send({ type: "dimension.edit", a, b, kind, text }),
+      selectElement: (id) => selectElement(id),
+      join,
     };
   }
 
@@ -205,7 +243,8 @@ function main(): void {
   };
 
   const deleteSelected = () => {
-    if (selected) command({ kind: "remove_frame", frame_id: selected });
+    if (element) command({ kind: "remove_element", element_id: element });
+    else if (selected) command({ kind: "remove_frame", frame_id: selected });
   };
   const undo = () => conn.send({ type: "undo" });
   const redo = () => conn.send({ type: "redo" });
@@ -218,11 +257,13 @@ function main(): void {
     hudButton("snap").textContent = snapOn ? `snap ${snapMm} mm / 15° (X)` : "snap off (X)";
     $("hud").querySelector<HTMLElement>("[data-hud=hint]")!.textContent = placing
       ? "Click on the grid to place a frame (Esc to cancel)"
-      : selected
-        ? secondary
-          ? "Second frame picked: type its distance or angle on the yellow label"
-          : "Drag the gizmo or type values in the card · Shift+click another frame to measure · Del deletes"
-        : "P: place a frame · click a frame to select it · Ctrl+K: all commands";
+      : element
+        ? "Flexure selected: edit it in its card · Del deletes it · Esc clears"
+        : selected
+          ? secondary
+            ? "Second frame picked: type its distance or angle on the yellow label, or join them with + wire / + blade"
+            : "Drag the gizmo or type values in the card · Shift+click another frame to measure or join · Del deletes"
+          : "P: place a frame · click a frame to select it · Ctrl+K: all commands";
   };
   const applyGizmo = () => {
     viewport?.setGizmo(gizmoMode, gizmoSpace);
@@ -265,7 +306,10 @@ function main(): void {
     const list: Action[] = [
       { id: "place", title: "Place a frame by clicking", keys: "P", run: () => setPlacing(true) },
       { id: "add-offset", title: "Add a frame at an offset from the selected frame", enabled: () => !!selected, run: addAtOffset },
-      { id: "delete", title: "Delete the selected frame", keys: "Del", enabled: () => !!selected, run: deleteSelected },
+      { id: "delete", title: "Delete the selected frame", keys: "Del", enabled: () => !!selected && !element, run: deleteSelected },
+      { id: "join-wire", title: "Join the two selected frames with a wire", enabled: () => !!selected && !!secondary, run: () => join("wire") },
+      { id: "join-blade", title: "Join the two selected frames with a blade", enabled: () => !!selected && !!secondary, run: () => join("blade") },
+      { id: "delete-element", title: "Delete the selected flexure", keys: "Del", enabled: () => !!element, run: deleteSelected },
       { id: "undo", title: history?.undo_label ? `Undo: ${history.undo_label}` : "Undo", keys: "Ctrl+Z", enabled: () => !!history?.can_undo, run: undo },
       { id: "redo", title: history?.redo_label ? `Redo: ${history.redo_label}` : "Redo", keys: "Ctrl+Shift+Z", enabled: () => !!history?.can_redo, run: redo },
       { id: "move", title: "Gizmo: move", keys: "W", run: () => { gizmoMode = "translate"; applyGizmo(); } },
@@ -336,7 +380,7 @@ function main(): void {
     if (mod) return;
     switch (key) {
       case "p": setPlacing(!placing); break;
-      case "escape": if (placing) setPlacing(false); else select(null, false); break;
+      case "escape": if (placing) setPlacing(false); else { element = null; select(null, false); } break;
       case "delete": case "backspace": deleteSelected(); break;
       case "w": gizmoMode = "translate"; applyGizmo(); break;
       case "e": gizmoMode = "rotate"; applyGizmo(); break;
@@ -373,6 +417,12 @@ function main(): void {
           const added = msg.project.frames.find((f) => f.name === pendingSelectName);
           if (added) { selected = added.id; secondary = null; pendingSelectName = null; }
         }
+        if (pendingJoin) {
+          const { a, b } = pendingJoin;
+          const added = [...msg.view.elements].reverse().find((e) => e.a_id === a && e.b_id === b);
+          if (added) { element = added.id; selected = null; secondary = null; }
+          pendingJoin = null;
+        }
         showSnapshot(msg.project, msg.view, msg.history, msg.path, msg.dirty);
         break;
       case "measurement":
@@ -392,6 +442,7 @@ function main(): void {
         break;
       case "error":
         pendingSelectName = null;
+        pendingJoin = null;
         toast(msg.message, "error");
         break;
     }

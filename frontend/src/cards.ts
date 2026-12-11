@@ -1,8 +1,9 @@
-// Anchored cards: the selected frame's card (name, role, parent, offset, angles) and its spec
-// cards. Built from the spec catalogue Python sends, so a new spec type needs no code here.
-// Values arrive already formatted; typed text is sent back for Python to read (with units).
+// Anchored cards: the selected frame's card (name, role, parent, offset, angles, the motions its
+// flexures allow) with its spec cards, and the selected flexure's card. Built from the
+// catalogues Python sends, so a new spec or flexure type needs no code here. Values arrive
+// already formatted; typed text is sent back for Python to read (with units).
 
-import type { FrameDoc, Options, ProjectDoc, SpecView, ViewDoc } from "./connection";
+import type { BodyView, ElementView, FrameDoc, Options, ProjectDoc, SpecFieldInfo, SpecView, ViewDoc } from "./connection";
 
 export interface CardEvents {
   editFrame(frameId: string, field: string, text: string): void;
@@ -12,7 +13,7 @@ export interface CardEvents {
 }
 
 const STATUS_TEXT: Record<string, string> = {
-  unevaluated: "not evaluated yet (needs the analyses of later milestones)",
+  unevaluated: "not checked yet",
   met: "met", near: "nearly met", violated: "violated",
 };
 
@@ -138,6 +139,7 @@ export class FrameCard {
     hint.title = `A plain number is in ${view.units.length} or ${view.units.angle}. You can also type a unit, or sums like 2 cm + 3 mm.`;
     this.root.append(grid, hint);
 
+    this.root.appendChild(el("div", "body-info"));
     const list = el("div", "spec-list");
     for (const s of specs) list.appendChild(this.buildSpec(s, project));
     this.root.appendChild(list);
@@ -175,7 +177,7 @@ export class FrameCard {
     del.title = "Delete this spec";
     del.onclick = (e) => { e.stopPropagation(); this.events.removeSpec(s.id); };
     head.append(dot, title, summary, del);
-    card.appendChild(head);
+    card.append(head, el("div", "spec-result"));
     if (!open) return card;
 
     const grid = el("div", "card-grid");
@@ -226,6 +228,8 @@ export class FrameCard {
     if (name) setField(name, frame.name);
     if (this.collapsed) return;
     const fv = view.frames[frame.id];
+    const info = q<HTMLElement>(".body-info");
+    if (info) fillBody(info, fv ? view.bodies[fv.body_id] : undefined);
     const role = q<HTMLSelectElement>("select[name=role]");
     if (role) setField(role, frame.role);
     const parent = q<HTMLSelectElement>("select[name=parent]");
@@ -240,6 +244,18 @@ export class FrameCard {
       card.className = `card spec-card status-${s.status}`;
       const summary = q<HTMLElement>(".spec-summary", card);
       if (summary) summary.textContent = s.summary;
+      const dot = q<HTMLElement>(".status-dot", card);
+      if (dot) dot.title = `${STATUS_TEXT[s.status] ?? s.status}: ${s.result.message}`;
+      const result = q<HTMLElement>(".spec-result", card);
+      if (result) {
+        const open = card.dataset.open === "true";
+        const lines = [s.result.value ? `${s.result.message} (${s.result.value})` : s.result.message];
+        for (const ax of s.result.extra ?? []) lines.push(`extra: ${ax.text}`);
+        for (const ax of s.result.missing ?? []) lines.push(`blocked: ${ax.text}`);
+        // Folded cards show a result only once it is known; open cards always explain.
+        result.hidden = !open && s.status === "unevaluated";
+        result.replaceChildren(...lines.map((t) => el("div", "", t)));
+      }
       for (const [field, value] of Object.entries(s.fields)) {
         const input = q<HTMLElement>(`[data-field="${field}"]`, card);
         const unit = q<HTMLElement>(`[data-unit-for="${field}"]`, card);
@@ -252,6 +268,120 @@ export class FrameCard {
           setField(input as HTMLInputElement, value === null || value === undefined ? "" : String(value));
         }
       }
+    }
+  }
+}
+
+/** The "Flexures" section of a frame card: what the flexures on its body allow. */
+function fillBody(box: HTMLElement, body: BodyView | undefined): void {
+  box.hidden = !body;
+  if (!body) { box.replaceChildren(); return; }
+  const parts: HTMLElement[] = [el("div", "body-title", `Flexures on ${body.name}`)];
+  if (body.message) parts.push(el("div", "body-note", body.message));
+  const r = body.report;
+  if (r) {
+    const red = r.redundant ? `, ${r.redundant} redundant` : "";
+    const line = el("div", "body-report", `${body.elements.length} flexure${body.elements.length === 1 ? "" : "s"} · ` +
+      `${r.independent} constraint${r.independent === 1 ? "" : "s"}${red} → ${r.freedoms} freedom${r.freedoms === 1 ? "" : "s"}`);
+    line.title = "Constraints the flexures impose (independent ones), and the motions left free: they always add up to 6.";
+    parts.push(line);
+  }
+  if (body.freedoms?.length) {
+    const ul = el("ul", "freedoms");
+    for (const m of body.freedoms) {
+      const li = el("li", `motion ${m.kind}`, m.text);
+      if (m.stiffness) li.appendChild(el("span", "stiffness", m.stiffness));
+      li.title = m.stiffness ? "Stiffness if pushed along this motion while the others are held" : "";
+      ul.appendChild(li);
+    }
+    parts.push(ul);
+  } else if (r && r.freedoms === 0) {
+    parts.push(el("div", "body-note", "The flexures hold this body completely (no motion left)."));
+  }
+  if (body.stiffness_note) parts.push(el("div", "body-note", body.stiffness_note));
+  for (const w of body.warnings ?? []) parts.push(el("div", "body-warning", w));
+  box.replaceChildren(...parts);
+}
+
+export interface ElementEvents {
+  editElement(elementId: string, field: string, payload: { text?: string; value?: unknown }): void;
+  removeElement(elementId: string): void;
+}
+
+/** The card of the selected flexure: its ends, sizes and material, built from the catalogue. */
+export class ElementCard {
+  private elementId: string | null = null;
+  private structureKey = "";
+  private readonly root: HTMLDivElement;
+
+  constructor(host: HTMLElement, private readonly options: () => Options | null, private readonly events: ElementEvents) {
+    this.root = el("div", "card element-card");
+    this.root.addEventListener("pointerdown", (e) => e.stopPropagation());
+    this.root.addEventListener("wheel", (e) => e.stopPropagation());
+    host.appendChild(this.root);
+  }
+
+  update(elementId: string | null, project: ProjectDoc, view: ViewDoc): void {
+    const e = view.elements.find((x) => x.id === elementId);
+    this.root.hidden = !e;
+    if (!e) { this.elementId = null; return; }
+    const key = [e.id, e.kind, view.units.length, project.frames.map((f) => `${f.id}:${f.name}`).join(",")].join("|");
+    if (key !== this.structureKey || e.id !== this.elementId) {
+      this.build(e, project);
+      this.structureKey = key;
+      this.elementId = e.id;
+    }
+    this.fill(e);
+  }
+
+  private build(e: ElementView, project: ProjectDoc): void {
+    const info = this.options()?.element_catalog.find((c) => c.kind === e.kind);
+    this.root.replaceChildren();
+    this.root.dataset.element = e.id;
+    const head = el("div", "card-head");
+    const title = el("span", "element-title", info?.title ?? e.title);
+    title.title = info?.description ?? "";
+    const length = el("span", "element-length");
+    const del = el("button", "icon", "×");
+    del.title = "Delete this flexure";
+    del.onclick = () => this.events.removeElement(e.id);
+    head.append(title, length, del);
+    const grid = el("div", "card-grid");
+    for (const f of info?.fields ?? []) grid.append(...this.field(e, f, project));
+    const hint = el("div", "card-hint", "Leave sizes or material empty for an ideal constraint.");
+    hint.title = "Without sizes and material a flexure only decides which motions are free; with them FlexSynth also works out stiffness (beam theory).";
+    this.root.append(head, grid, hint);
+  }
+
+  private field(e: ElementView, f: SpecFieldInfo, project: ProjectDoc): HTMLElement[] {
+    const label = el("label", "", f.label);
+    if (f.note) label.title = f.note;
+    let input: HTMLElement;
+    if (f.kind === "frame") {
+      input = select(f.name, project.frames.map((fr): [string, string] => [fr.id, fr.name]),
+        (v) => this.events.editElement(e.id, f.name, { value: v }));
+    } else if (f.kind === "axis") {
+      input = select(f.name, ["x", "y", "z"].map((a) => [a, a]), (v) => this.events.editElement(e.id, f.name, { value: v }));
+    } else if (f.kind === "text") {
+      input = textField(f.name, (t) => this.events.editElement(e.id, f.name, { value: t }));
+    } else {
+      input = textField(f.name, (t) => this.events.editElement(e.id, f.name, { text: t }));
+      (input as HTMLInputElement).placeholder = "not set";
+    }
+    input.dataset.field = f.name;
+    const unit = el("span", "unit");
+    unit.dataset.unitFor = f.name;
+    return [label, input, unit];
+  }
+
+  private fill(e: ElementView): void {
+    const length = this.root.querySelector<HTMLElement>(".element-length");
+    if (length) length.textContent = e.length;
+    for (const [field, value] of Object.entries(e.fields)) {
+      const input = this.root.querySelector<HTMLInputElement>(`[data-field="${field}"]`);
+      const unit = this.root.querySelector<HTMLElement>(`[data-unit-for="${field}"]`);
+      if (unit) unit.textContent = e.units[field] ?? "";
+      if (input) setField(input, value === null || value === undefined ? "" : String(value));
     }
   }
 }

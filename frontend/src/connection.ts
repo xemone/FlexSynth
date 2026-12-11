@@ -26,21 +26,39 @@ export interface ProjectDoc {
 /** Computed in Python: world poses and every number already in display units. */
 export interface FrameView {
   id: string;
+  body_id: string;
   world: PoseDoc;
   fields: Record<"x" | "y" | "z" | "a" | "b" | "c", string>;
   to_parent?: { distance: string; angle: string };
 }
+/** A motion (twist axis) in world coordinates, with words in the body's own coordinates. */
+export interface AxisView { kind: "translation" | "rotation" | "screw"; direction: Vec3; point: Vec3; text: string; stiffness?: string }
 export interface SpecView {
   id: string; frame_id: string; kind: string; title: string; summary: string;
   status: "unevaluated" | "met" | "near" | "violated";
+  result: { message: string; value?: string; extra?: AxisView[]; missing?: AxisView[] };
   fields: Record<string, unknown>; units: Record<string, string>;
 }
-export interface ViewDoc { units: { length: string; angle: string }; frames: Record<string, FrameView>; specs: SpecView[] }
-export interface SpecFieldInfo { name: string; label: string; kind: string }
+export interface ElementView {
+  id: string; kind: string; title: string; label: string; a_id: string; b_id: string;
+  ends: [Vec3, Vec3]; length: string; width_dir?: Vec3;
+  size: { diameter?: number | null; width?: number | null; thickness?: number | null };
+  fields: Record<string, unknown>; units: Record<string, string>;
+}
+export interface BodyView {
+  body_id: string; name: string; elements: string[]; analysed: boolean; warnings?: string[]; message?: string;
+  report?: { constraints: number; independent: number; redundant: number; freedoms: number };
+  freedoms?: AxisView[]; stiffness_note?: string;
+}
+export interface ViewDoc {
+  units: { length: string; angle: string }; frames: Record<string, FrameView>; specs: SpecView[];
+  elements: ElementView[]; bodies: Record<string, BodyView>;
+}
+export interface SpecFieldInfo { name: string; label: string; kind: string; note?: string }
 export interface SpecTypeInfo { kind: string; title: string; description: string; fields: SpecFieldInfo[] }
 export interface Options {
   roles: string[]; euler_conventions: Record<string, string>; length_units: string[]; angle_units: string[];
-  spec_catalog: SpecTypeInfo[];
+  spec_catalog: SpecTypeInfo[]; element_catalog: SpecTypeInfo[];
 }
 
 type Listener = (msg: ServerMessage) => void;
@@ -65,7 +83,7 @@ export class Connection {
       this.connected = true;
       this.retryMs = 250;
       this.onStatus(true);
-      this.send({ type: "hello", client: "viewport", client_version: "0.2.0", webgl2: this.webgl2 });
+      this.send({ type: "hello", client: "viewport", client_version: "0.3.0", webgl2: this.webgl2 });
     };
     ws.onmessage = (ev) => {
       const msg = JSON.parse(String(ev.data)) as ServerMessage;

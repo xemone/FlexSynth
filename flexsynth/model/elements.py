@@ -47,9 +47,14 @@ class ElementBase(BaseModel):
     name: str = Field(default="", max_length=200, json_schema_extra=_ui("Name", "text"))
     a_id: str = Field(min_length=1, json_schema_extra=_ui("Fixed end", "frame"))
     b_id: str = Field(min_length=1, json_schema_extra=_ui("Moving end", "frame"))
-    youngs: Positive | None = Field(default=None, json_schema_extra=_ui("E", "modulus"))
+    youngs: Positive | None = Field(
+        default=None, json_schema_extra=_ui("E", "modulus", note="Young's modulus")
+    )
     poisson: float | None = Field(
-        default=None, gt=-1.0, lt=0.5, json_schema_extra=_ui("ν", "ratio")
+        default=None,
+        gt=-1.0,
+        lt=0.5,
+        json_schema_extra=_ui("Poisson ν", "ratio", note="Poisson's ratio"),
     )
 
     @model_validator(mode="after")
