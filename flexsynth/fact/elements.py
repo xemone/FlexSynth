@@ -37,15 +37,14 @@ thin-strip limit of Saint-Venant torsion, exact only as t/w → 0 and too high o
 
 from __future__ import annotations
 
-from collections.abc import Sequence
 from dataclasses import dataclass
 
 import numpy as np
 from numpy.typing import NDArray
 
-from flexsynth.screw.algebra import Matrix, free_vector, line
+from flexsynth.screw.algebra import Matrix, VecLike, free_vector, line
 
-Point = Sequence[float]
+Point = VecLike
 
 #: Slenderness below which beam theory is flagged (engineering judgement, not published).
 MIN_SLENDERNESS = 10.0

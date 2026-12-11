@@ -87,7 +87,11 @@ def test_rotation_about_a_line_leaves_its_points_still(p: tuple, d: tuple) -> No
         assert np.allclose(t[3:] + np.cross(t[:3], q), 0.0, atol=1e-9)
 
 
-@given(points, directions, st.floats(-0.05, 0.05))
+# Pitches are 0 or clearly non-zero: right at the 1e-9 cut-off rounding decides the label.
+pitches = st.one_of(st.just(0.0), st.floats(1e-6, 0.05), st.floats(-0.05, -1e-6))
+
+
+@given(points, directions, pitches)
 def test_axis_of_recovers_line_and_pitch(p: tuple, d: tuple, h: float) -> None:
     ax = axis_of(line(p, d, pitch=h) * 2.5)
     u = np.array(d) / np.linalg.norm(d)
@@ -96,7 +100,7 @@ def test_axis_of_recovers_line_and_pitch(p: tuple, d: tuple, h: float) -> None:
     assert np.allclose(ax.point, foot, atol=1e-9)
     assert ax.pitch == pytest.approx(h, abs=1e-9)
     assert ax.magnitude == pytest.approx(2.5)
-    assert ax.kind == ("rotation" if abs(h) <= 1e-9 else "screw")
+    assert ax.kind == ("rotation" if h == 0 else "screw")
 
 
 def test_axis_of_a_translation() -> None:

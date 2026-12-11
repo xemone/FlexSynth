@@ -17,10 +17,12 @@ si_values = st.floats(min_value=-1e6, max_value=1e6, allow_nan=False, allow_infi
 @given(si_values, st.sampled_from(list(Kind)), display_units)
 def test_format_then_parse_round_trips(v: float, kind: Kind, units: DisplayUnits) -> None:
     """What the viewport shows can be typed back in and gives the same value (17 digits).
-    Values below 1e-20 display units are shown as 0 on purpose (round-off), hence abs_tol."""
+    Values below 1e-20 display units are shown as 0 on purpose (round-off), hence abs_tol,
+    which scales with the size of one display unit (1 GPa is 1e9 Pa)."""
     shown = format_value(v, kind, units, digits=17)
     back = parse(shown, kind, units)
-    assert math.isclose(back, v, rel_tol=1e-12, abs_tol=1e-13)
+    one_unit = abs(parse("1", kind, units))
+    assert math.isclose(back, v, rel_tol=1e-12, abs_tol=1e-13 * max(1.0, one_unit))
 
 
 @given(si_values, st.sampled_from(list(Kind)), display_units)
@@ -42,6 +44,8 @@ def test_bare_number_uses_the_display_unit(v: float, kind: Kind, units: DisplayU
         ("3", Kind.STIFFNESS, 3000.0),  # N/mm
         ("500", Kind.ROT_STIFFNESS, 0.5),  # N·mm/rad
         ("200", Kind.STRESS, 200e6),  # MPa
+        ("70", Kind.MODULUS, 70e9),  # GPa
+        ("200000 MPa", Kind.MODULUS, 200e9),
         ("5", Kind.PERCENT, 0.05),
         ("5 %", Kind.PERCENT, 0.05),
         ("50", Kind.FREQUENCY, 50.0),

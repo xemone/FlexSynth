@@ -73,6 +73,6 @@ def test_schema_1_files_still_open(tmp_path: Path) -> None:
     path = tmp_path / "old.flexsynth"
     path.write_text(json.dumps(v1), encoding="utf-8")
     p = Project.load(path)
-    assert p.schema_version == SCHEMA_VERSION == 2
+    assert p.schema_version == SCHEMA_VERSION
     assert p.specs == [] and p.euler_convention == "XYZ" and p.display_angle_unit == "deg"
     assert p.frame("ground").id == "g"

@@ -56,6 +56,7 @@ class Kind(StrEnum):
     ROT_STIFFNESS = "rot_stiffness"  # rotational, N·m/rad
     FREQUENCY = "frequency"
     STRESS = "stress"
+    MODULUS = "modulus"  # an elastic modulus, Pa, shown in GPa
     RATIO = "ratio"  # a plain number
     PERCENT = "percent"  # stored as a fraction (0.05), shown as 5 %
 
@@ -80,6 +81,7 @@ class DisplayUnits:
             Kind.ROT_STIFFNESS: f"N·{length}/rad",
             Kind.FREQUENCY: "Hz",
             Kind.STRESS: "MPa",
+            Kind.MODULUS: "GPa",
             Kind.RATIO: "",
             Kind.PERCENT: "%",
         }[kind]
@@ -94,6 +96,7 @@ _SI_UNIT = {
     Kind.ROT_STIFFNESS: "N*m/rad",
     Kind.FREQUENCY: "Hz",
     Kind.STRESS: "Pa",
+    Kind.MODULUS: "Pa",
     Kind.RATIO: "",
     Kind.PERCENT: "",
 }
@@ -107,6 +110,7 @@ _EXAMPLE = {
     Kind.ROT_STIFFNESS: "500 or 500 N*mm/rad",
     Kind.FREQUENCY: "50 or 50 Hz",
     Kind.STRESS: "200 or 200 MPa",
+    Kind.MODULUS: "70 or 70 GPa",
     Kind.RATIO: "100",
     Kind.PERCENT: "5 or 5 %",
 }

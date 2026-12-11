@@ -2,7 +2,8 @@
 
 A ``.flexsynth`` file is plain JSON (readable in any text editor)::
 
-    {"format": "flexsynth", "schema_version": 2, "name": "...", "frames": [...], "specs": [...]}
+    {"format": "flexsynth", "schema_version": 3, "name": "...", "frames": [...], "specs": [...],
+     "elements": [...]}
 
 When the file layout changes, ``SCHEMA_VERSION`` goes up and a function is added to
 ``_MIGRATIONS`` that upgrades the previous layout, so old files keep opening.
@@ -21,11 +22,12 @@ from typing import Any, Literal, TypeVar
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
 from flexsynth.geometry import transforms as tf
-from flexsynth.model.frames import Frame, Pose, Role
+from flexsynth.model.elements import Blade, Element, ElementBase, Wire, element_adapter
+from flexsynth.model.frames import Frame, Pose, Role, new_id
 from flexsynth.model.specs import Spec, SpecBase, spec_adapter
 from flexsynth.units import AngleUnit, DisplayUnits, Kind, LengthUnit, parse
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 FILE_FORMAT = "flexsynth"
 FILE_SUFFIX = ".flexsynth"
 
@@ -38,15 +40,23 @@ def _v1_to_v2(data: dict[str, Any]) -> dict[str, Any]:
     return data
 
 
+def _v2_to_v3(data: dict[str, Any]) -> dict[str, Any]:
+    """Schema 3 (M2) added flexure elements."""
+    data.setdefault("elements", [])
+    return data
+
+
 # _MIGRATIONS[n] upgrades a file dict from schema n to schema n + 1.
-_MIGRATIONS: dict[int, Callable[[dict[str, Any]], dict[str, Any]]] = {1: _v1_to_v2}
+_MIGRATIONS: dict[int, Callable[[dict[str, Any]], dict[str, Any]]] = {1: _v1_to_v2, 2: _v2_to_v3}
 
 FrameRef = Frame | str
 S = TypeVar("S", bound=SpecBase)
 Number = float | int | str  # a number in SI, or text with a unit such as "20 mm"
 
 
-def _check_graph(frames: list[Frame], specs: Sequence[SpecBase]) -> None:
+def _check_graph(
+    frames: list[Frame], specs: Sequence[SpecBase], elements: Sequence[ElementBase] = ()
+) -> None:
     ids = [f.id for f in frames]
     if len(ids) != len(set(ids)):
         dupes = sorted({i for i in ids if ids.count(i) > 1})
@@ -73,6 +83,13 @@ def _check_graph(frames: list[Frame], specs: Sequence[SpecBase]) -> None:
             raise ValueError(
                 f"a {s.title} spec refers to an unknown frame {s.reference_frame_id!r}"
             )
+    element_ids = [e.id for e in elements]
+    if len(element_ids) != len(set(element_ids)):
+        raise ValueError("element ids must be unique")
+    for e in elements:
+        for end in (e.a_id, e.b_id):
+            if end not in by_id:
+                raise ValueError(f"a {e.title.lower()} ends at an unknown frame {end!r}")
 
 
 class ProjectError(Exception):
@@ -80,8 +97,8 @@ class ProjectError(Exception):
 
 
 class Project(BaseModel):
-    """A FlexSynth design: frames and the specs attached to them (elements, analyses and
-    variants come in later milestones).
+    """A FlexSynth design: frames, the specs attached to them and the flexure elements that
+    join them (analyses and variants come in later milestones).
 
     Numbers given to these methods are SI (metres, radians), or text with a unit::
 
@@ -100,6 +117,7 @@ class Project(BaseModel):
     euler_convention: str = "XYZ"
     frames: list[Frame] = Field(default_factory=list)
     specs: list[Spec] = Field(default_factory=list)
+    elements: list[Element] = Field(default_factory=list)
 
     # ------------------------------------------------------------------ validation
     @field_validator("euler_convention")
@@ -113,13 +131,13 @@ class Project(BaseModel):
 
     @model_validator(mode="after")
     def _check_scene_graph(self) -> Project:
-        _check_graph(self.frames, self.specs)
+        _check_graph(self.frames, self.specs, self.elements)
         return self
 
     def _revalidate(self, undo: Callable[[], None]) -> None:
         """Re-check the whole project after an in-place change; on failure undo it."""
         try:
-            _check_graph(self.frames, self.specs)
+            _check_graph(self.frames, self.specs, self.elements)
         except ValueError:
             undo()
             raise
@@ -293,12 +311,13 @@ class Project(BaseModel):
 
     def remove_frame(self, ref: FrameRef) -> None:
         """Delete a frame. Its children move to its parent and keep their place in the world;
-        specs attached to it are deleted, and specs that used it as reference fall back to
-        their own frame."""
+        specs attached to it and elements that end at it are deleted, and specs that used it as
+        reference fall back to their own frame."""
         f = self.frame(ref)
         for child in self.children(f):
             self.reparent(child, f.parent_id, keep_world=True)
         self.specs = [s for s in self.specs if s.frame_id != f.id]
+        self.elements = [e for e in self.elements if f.id not in (e.a_id, e.b_id)]
         for s in self.specs:
             if s.reference_frame_id == f.id:
                 s.reference_frame_id = None
@@ -380,6 +399,96 @@ class Project(BaseModel):
 
     def remove_spec(self, spec_id: str) -> None:
         self.specs.remove(self.spec(spec_id))
+
+    # ------------------------------------------------------------------ elements
+    def add_element(self, element: ElementBase) -> Element:
+        """Add a :class:`Wire` or :class:`Blade` (its ends given as frame ids)."""
+        added = element_adapter.validate_python(element.model_dump())
+        if any(e.id == added.id for e in self.elements):
+            added = element_adapter.validate_python({**added.model_dump(), "id": new_id()})
+        self.elements.append(added)
+        self._revalidate(lambda: self.elements.remove(added))
+        return added
+
+    def _ends(self, a: FrameRef, b: FrameRef) -> dict[str, str]:
+        try:
+            return {"a_id": self.frame(a).id, "b_id": self.frame(b).id}
+        except KeyError as e:
+            raise ValueError(e.args[0]) from e
+
+    def add_wire(
+        self,
+        a: FrameRef,
+        b: FrameRef,
+        *,
+        name: str = "",
+        diameter: Number | None = None,
+        youngs: Number | None = None,
+        poisson: float | None = None,
+    ) -> Wire:
+        """A wire from frame ``a`` (fixed side) to frame ``b`` (moving side). Sizes and the
+        material are optional; without them it is an ideal constraint."""
+        wire = Wire.model_validate(
+            {
+                "name": name,
+                "diameter": self._optional(diameter, Kind.LENGTH),
+                "youngs": self._optional(youngs, Kind.MODULUS),
+                "poisson": poisson,
+                **self._ends(a, b),
+            }
+        )
+        return self.add_element(wire)  # type: ignore[return-value]
+
+    def add_blade(
+        self,
+        a: FrameRef,
+        b: FrameRef,
+        *,
+        width_axis: str = "y",
+        name: str = "",
+        width: Number | None = None,
+        thickness: Number | None = None,
+        youngs: Number | None = None,
+        poisson: float | None = None,
+    ) -> Blade:
+        """A blade from frame ``a`` to frame ``b``, its width along ``a``'s ``width_axis``."""
+        blade = Blade.model_validate(
+            {
+                "name": name,
+                "width_axis": width_axis,
+                "width": self._optional(width, Kind.LENGTH),
+                "thickness": self._optional(thickness, Kind.LENGTH),
+                "youngs": self._optional(youngs, Kind.MODULUS),
+                "poisson": poisson,
+                **self._ends(a, b),
+            }
+        )
+        return self.add_element(blade)  # type: ignore[return-value]
+
+    def _optional(self, v: Number | None, kind: Kind) -> float | None:
+        return None if v is None else self._value(v, kind)
+
+    def element(self, element_id: str) -> Element:
+        for e in self.elements:
+            if e.id == element_id:
+                return e
+        raise KeyError(f"no element with id {element_id!r}")
+
+    def elements_at(self, ref: FrameRef) -> list[Element]:
+        fid = self.frame(ref).id
+        return [e for e in self.elements if fid in (e.a_id, e.b_id)]
+
+    def update_element(self, element_id: str, **changes: Any) -> Element:
+        """Change fields of an element (values SI). The result is checked as a whole."""
+        old = self.element(element_id)
+        new = element_adapter.validate_python({**old.model_dump(), **changes})
+        i = self.elements.index(old)
+        self.elements[i] = new
+        self._revalidate(lambda: self.elements.__setitem__(i, old))
+        return new
+
+    def remove_element(self, element_id: str) -> None:
+        self.elements.remove(self.element(element_id))
 
     # ------------------------------------------------------------------ files
     def to_json(self) -> str:
